@@ -1,0 +1,230 @@
+extends CanvasLayer
+class_name GameHud
+## Minimal HUD: day title, objective, status, threat readout,
+## interaction prompt, hints, end-of-day message, vignette,
+## the start-of-day briefing and the in-game map (M).
+
+signal briefing_closed
+
+const VIGNETTE_SHADER := """
+shader_type canvas_item;
+uniform float damage = 0.0;
+uniform float danger = 0.0;
+void fragment() {
+	vec2 uv = UV - vec2(0.5);
+	float edge = smoothstep(0.25, 0.75, length(uv) * 1.15);
+	float red = clamp(damage + danger * 0.35, 0.0, 1.0);
+	vec3 col = mix(vec3(0.0), vec3(0.45, 0.0, 0.02), red);
+	float a = clamp(edge * (0.8 + 0.2 * danger) + damage * 0.3, 0.0, 1.0);
+	COLOR = vec4(col, a);
+}
+"""
+
+var _vignette_mat: ShaderMaterial
+var _title: Label
+var _objective: Label
+var _status: Label
+var _threat: Label
+var _prompt: Label
+var _hint: Label
+var _big: Label
+var _hint_time := 0.0
+var _damage := 0.0
+var _danger := 0.0
+var _briefing: Control
+var _begin_label: Label
+var _blink := 0.0
+var _map_overlay: Control
+
+
+func _ready() -> void:
+	add_to_group("hud")
+	layer = 10
+	process_mode = Node.PROCESS_MODE_ALWAYS
+
+	var vignette := ColorRect.new()
+	vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sh := Shader.new()
+	sh.code = VIGNETTE_SHADER
+	_vignette_mat = ShaderMaterial.new()
+	_vignette_mat.shader = sh
+	vignette.material = _vignette_mat
+	add_child(vignette)
+
+	_title = _label(24, Color(0.72, 0.78, 0.92), HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_TOP)
+	_objective = _label(17, Color(0.85, 0.85, 0.85), HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_TOP)
+	_objective.offset_top += 38.0
+	_status = _label(15, Color(0.7, 0.72, 0.76), HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_BOTTOM)
+	_threat = _label(20, Color(0.8, 0.8, 0.8), HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_TOP)
+	_prompt = _label(18, Color(0.95, 0.9, 0.75), HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_CENTER)
+	_prompt.offset_top += 140.0
+	_hint = _label(16, Color(0.75, 0.8, 0.9), HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_BOTTOM)
+	_big = _label(40, Color(0.92, 0.9, 0.88), HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_CENTER)
+
+	var dot := _label(14, Color(1, 1, 1, 0.35), HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_CENTER)
+	dot.text = "+"
+
+
+func _label(size: int, color: Color, h: HorizontalAlignment, v: VerticalAlignment) -> Label:
+	var l := Label.new()
+	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 32)
+	l.horizontal_alignment = h
+	l.vertical_alignment = v
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
+	l.add_theme_constant_override("shadow_offset_x", 2)
+	l.add_theme_constant_override("shadow_offset_y", 2)
+	add_child(l)
+	return l
+
+
+func set_title(t: String) -> void:
+	_title.text = t
+
+
+func set_objective(t: String) -> void:
+	_objective.text = "> " + t
+
+
+func set_prompt(t: String) -> void:
+	_prompt.text = t
+
+
+func show_hint(t: String, seconds: float) -> void:
+	_hint.text = t
+	_hint_time = seconds
+	_hint.modulate.a = 1.0
+
+
+func show_message(big: String, small: String) -> void:
+	_big.text = big + "\n\n" + small
+	_prompt.text = ""
+	if _map_overlay:
+		_map_overlay.visible = false
+
+
+func _text_label(t: String, size: int, color: Color) -> Label:
+	var l := Label.new()
+	l.text = t
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+
+## Full-screen briefing with the task on the left and the town map on the right.
+## The game stays paused until the player presses Space/Enter/E.
+func show_briefing(title: String, subtitle: String, body: String, features: Array, marks: Array, player: Node3D) -> void:
+	# In-game map overlay (toggled with M).
+	_map_overlay = Control.new()
+	_map_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_map_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_map_overlay.visible = false
+	add_child(_map_overlay)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.55)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_map_overlay.add_child(dim)
+	var big_map := TownMap.new()
+	big_map.set_anchors_preset(Control.PRESET_FULL_RECT)
+	big_map.features = features
+	big_map.marks = marks
+	big_map.player = player
+	big_map.title = "TOWN MAP   (M to close)"
+	_map_overlay.add_child(big_map)
+
+	_briefing = Control.new()
+	_briefing.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_briefing)
+	var bg := ColorRect.new()
+	bg.color = Color(0.008, 0.01, 0.018, 0.97)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_briefing.add_child(bg)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_briefing.add_child(center)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 70)
+	center.add_child(row)
+
+	var col := VBoxContainer.new()
+	col.custom_minimum_size = Vector2(560, 0)
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_theme_constant_override("separation", 16)
+	row.add_child(col)
+	col.add_child(_text_label(title, 42, Color(0.85, 0.87, 0.92)))
+	col.add_child(_text_label(subtitle, 18, Color(0.55, 0.6, 0.7)))
+	var b := _text_label(body, 18, Color(0.82, 0.82, 0.8))
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	b.custom_minimum_size = Vector2(560, 0)
+	col.add_child(b)
+	_begin_label = _text_label("Press SPACE to begin", 22, Color(0.95, 0.85, 0.6))
+	col.add_child(_begin_label)
+
+	var m := TownMap.new()
+	m.custom_minimum_size = Vector2(470, 820)
+	m.features = features
+	m.marks = marks
+	m.player = player
+	row.add_child(m)
+
+
+func close_briefing() -> void:
+	if _briefing:
+		_briefing.queue_free()
+		_briefing = null
+		briefing_closed.emit()
+
+
+func damage_flash() -> void:
+	_damage = 1.0
+
+
+func on_spotted() -> void:
+	show_hint("It's seen you. RUN.", 2.0)
+
+
+func update_status(health: float, stamina: float, battery: float, torch_on: bool, awareness: float, hidden: bool) -> void:
+	var torch := "ON" if torch_on else "OFF"
+	_status.text = "HEALTH   %s\nSTAMINA  %s\nTORCH    %d%%  %s" % [_bar(health), _bar(stamina), int(battery), torch]
+	_danger = awareness
+	if hidden:
+		_threat.text = "HIDDEN"
+		_threat.modulate = Color(0.6, 0.75, 1.0, 0.9)
+	elif awareness >= 1.0:
+		_threat.text = "HUNTED"
+		_threat.modulate = Color(1.0, 0.15, 0.1, 1.0)
+	elif awareness > 0.3:
+		_threat.text = "SEARCHING"
+		_threat.modulate = Color(1.0, 0.55, 0.2, 0.9)
+	elif awareness > 0.02:
+		_threat.text = "NOTICED"
+		_threat.modulate = Color(1.0, 0.85, 0.5, 0.4 + awareness)
+	else:
+		_threat.text = ""
+
+
+func _bar(v: float) -> String:
+	var n := int(round(v / 10.0))
+	return "|".repeat(n) + ".".repeat(10 - n)
+
+
+func _process(delta: float) -> void:
+	if _briefing:
+		_blink += delta
+		_begin_label.modulate.a = 0.55 + 0.45 * sin(_blink * 3.0)
+		if Input.is_action_just_pressed("begin") or Input.is_action_just_pressed("interact"):
+			close_briefing()
+	elif _map_overlay and Input.is_action_just_pressed("map") and _big.text == "":
+		_map_overlay.visible = not _map_overlay.visible
+	if _hint_time > 0.0:
+		_hint_time -= delta
+		if _hint_time < 1.0:
+			_hint.modulate.a = maxf(0.0, _hint_time)
+	_damage = maxf(0.0, _damage - delta * 1.5)
+	_vignette_mat.set_shader_parameter("damage", _damage)
+	_vignette_mat.set_shader_parameter("danger", _danger)
