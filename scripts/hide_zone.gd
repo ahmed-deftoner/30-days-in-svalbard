@@ -4,6 +4,7 @@ class_name HideZone
 
 
 func _ready() -> void:
+	add_to_group("hide_zones")
 	collision_layer = 0
 	collision_mask = 2
 	body_entered.connect(_on_body_entered)

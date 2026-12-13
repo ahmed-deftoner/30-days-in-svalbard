@@ -55,6 +55,8 @@ render_mode cull_disabled;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform vec3 color : source_color = vec3(0.035, 0.032, 0.035);
 uniform float half_height = 0.675;
+uniform float tatter = 1.0;
+uniform float open_front = 1.0;
 varying vec3 lpos;
 void vertex() { lpos = VERTEX; }
 void fragment() {
@@ -63,13 +65,13 @@ void fragment() {
 	float n2 = texture(noise_tex, vec2(a * 9.0, 0.7)).r;
 	float h = (lpos.y + half_height) / (2.0 * half_height);
 	// Ragged hem.
-	if (h < 0.1 + n * 0.35 + n2 * 0.15) { discard; }
+	if (h < (0.06 + n * 0.35 + n2 * 0.15) * tatter) { discard; }
 	// Hanging open at the front, wider towards the hem.
-	if (lpos.z < 0.0 && abs(lpos.x) < 0.06 + 0.16 * (1.0 - h)) { discard; }
+	if (open_front > 0.5 && lpos.z < 0.0 && abs(lpos.x) < 0.07 + 0.1 * (1.0 - h)) { discard; }
 	// Moth holes and tears.
 	float hole = texture(noise_tex, vec2(a * 6.0, h * 2.0)).r;
-	if (hole > 0.8) { discard; }
-	ALBEDO = color * (0.6 + 0.8 * n2);
+	if (tatter > 0.5 && hole > 0.8) { discard; }
+	ALBEDO = color * (0.75 + 0.5 * n2);
 	ROUGHNESS = 0.95;
 }
 """
@@ -121,10 +123,31 @@ static func snow(tracks := false, tint := Color(0.8, 0.84, 0.92)) -> ShaderMater
 	return _cache[key]
 
 
-static func coat() -> ShaderMaterial:
-	if not _cache.has("coat"):
-		_cache["coat"] = _shader_mat(COAT_SHADER)
-	return _cache["coat"]
+static func coat(color := Color(0.035, 0.032, 0.035), tatter := 1.0, half_height := 0.675, open_front := true) -> ShaderMaterial:
+	var key := "coat|%s|%s|%s|%s" % [color, tatter, half_height, open_front]
+	if not _cache.has(key):
+		var m := _shader_mat(COAT_SHADER)
+		m.set_shader_parameter("color", color)
+		m.set_shader_parameter("tatter", tatter)
+		m.set_shader_parameter("half_height", half_height)
+		m.set_shader_parameter("open_front", 1.0 if open_front else 0.0)
+		_cache[key] = m
+	return _cache[key]
+
+
+## Jet-black, wet, glossy eyes with a hard highlight (shark-like).
+static func eye() -> StandardMaterial3D:
+	if not _cache.has("eye"):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.004, 0.004, 0.006)
+		m.roughness = 0.03
+		m.metallic = 0.2
+		m.metallic_specular = 1.0
+		m.clearcoat_enabled = true
+		m.clearcoat = 1.0
+		m.clearcoat_roughness = 0.0
+		_cache["eye"] = m
+	return _cache["eye"]
 
 
 static func flat(color: Color, rough := 0.9, metal := 0.0) -> StandardMaterial3D:
@@ -157,8 +180,8 @@ static func skin() -> StandardMaterial3D:
 		fn.frequency = 0.05
 		fn.fractal_octaves = 3
 		var ramp := Gradient.new()
-		ramp.set_color(0, Color(0.62, 0.66, 0.74))
-		ramp.set_color(1, Color(1.0, 0.98, 0.96))
+		ramp.set_color(0, Color(0.86, 0.89, 0.95))
+		ramp.set_color(1, Color(1.0, 1.0, 1.0))
 		var tex := NoiseTexture2D.new()
 		tex.width = 256
 		tex.height = 256
@@ -166,14 +189,14 @@ static func skin() -> StandardMaterial3D:
 		tex.noise = fn
 		tex.color_ramp = ramp
 		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(0.42, 0.43, 0.45)
+		m.albedo_color = Color(0.64, 0.71, 0.82)
 		m.albedo_texture = tex
 		m.uv1_triplanar = true
 		m.uv1_scale = Vector3(3, 3, 3)
-		m.roughness = 0.45
+		m.roughness = 0.42
 		m.rim_enabled = true
-		m.rim = 0.35
-		m.rim_tint = 0.2
+		m.rim = 0.4
+		m.rim_tint = 0.6
 		_cache["skin"] = m
 	return _cache["skin"]
 

@@ -1,6 +1,7 @@
 extends CharacterBody3D
 class_name Vampire
-## Pack hunter. Senses: sight (range scales with the player's light),
+## Pack hunter. Hunts anything in group "prey" (the player and survivors).
+## Senses: sight (range scales with the prey's light),
 ## hearing (noise events) and memory of the last known position.
 ## States: PATROL -> SUSPICIOUS -> SEARCH -> HUNT.
 ## Original greybox creature: emaciated, hunched, elongated skull,
@@ -18,6 +19,8 @@ const FOV_DEG := 120.0
 const ATTACK_RANGE := 1.8
 const ATTACK_DAMAGE := 34.0
 const GRAVITY := 18.0
+const PROXIMITY := 3.5            # senses you this close, any direction
+const PACK_RADIUS := 30.0         # others within this range join a hunt
 
 var state: State = State.PATROL
 var awareness := 0.0          # 0..1, at 1 the hunt starts
@@ -27,6 +30,11 @@ var last_known := Vector3.ZERO
 
 var agent: NavigationAgent3D
 var player: Player
+## Who it is after: the player or a survivor (anything in group "prey" with
+## dead, is_hidden(), get_visibility(), eye_position(), take_damage()).
+var target: Node3D
+var _feed_timer := 0.0
+var _stun := 0.0
 var _rng := RandomNumberGenerator.new()
 var _lost_timer := 0.0
 var _search_timer := 0.0
@@ -36,6 +44,8 @@ var _idle_timer := 0.0
 var _repath_timer := 0.0
 var _attack_cd := 0.0
 var _attack_anim := 0.0
+var _look_timer := 0.0
+var _look_yaw := 0.0
 
 # Rig.
 var _pelvis: Node3D
@@ -85,8 +95,9 @@ func _ready() -> void:
 	_voice_timer = _rng.randf_range(1.0, 5.0)
 
 	agent = NavigationAgent3D.new()
-	agent.path_desired_distance = 0.6
-	agent.target_desired_distance = 0.8
+	agent.path_desired_distance = 1.0
+	agent.target_desired_distance = 1.0
+	agent.path_height_offset = 0.5
 	agent.radius = 0.5
 	agent.height = 1.9
 	add_child(agent)
@@ -149,179 +160,213 @@ func _boxm(s: Vector3) -> BoxMesh:
 	return m
 
 
+## Outfits: what each turned townsperson was wearing.
+const OUTFITS := [
+	{"coat": Color(0.05, 0.05, 0.06), "coat_len": 1.15, "tatter": 0.5, "shirt": Color(0.5, 0.48, 0.44), "pants": Color(0.07, 0.07, 0.08), "fur": false},
+	{"coat": Color(0.2, 0.23, 0.13), "coat_len": 0.78, "tatter": 0.15, "shirt": Color(0.32, 0.09, 0.07), "pants": Color(0.12, 0.14, 0.2), "fur": true},
+	{"coat": Color(0.4, 0.07, 0.05), "coat_len": 0.78, "tatter": 0.15, "shirt": Color(0.14, 0.14, 0.16), "pants": Color(0.14, 0.14, 0.15), "fur": true},
+	{"coat": null, "coat_len": 0.0, "tatter": 0.0, "shirt": Color(0.26, 0.28, 0.32), "pants": Color(0.12, 0.14, 0.2), "fur": false},
+	{"coat": null, "coat_len": 0.0, "tatter": 0.0, "shirt": Color(0.42, 0.24, 0.08), "pants": Color(0.42, 0.24, 0.08), "fur": false},
+	{"coat": Color(0.05, 0.06, 0.1), "coat_len": 0.72, "tatter": 0.0, "shirt": Color(0.6, 0.6, 0.58), "pants": Color(0.05, 0.06, 0.1), "fur": false},
+]
+
+
 func _build_rig() -> void:
 	var skin := Mats.skin()
-	var cloth := Mats.flat(Color(0.03, 0.03, 0.035))
-	var dark := Mats.flat(Color(0.0, 0.0, 0.0), 1.0)
-	var mouth := Mats.flat(Color(0.12, 0.0, 0.01), 0.3)
-	var tooth := Mats.flat(Color(0.78, 0.74, 0.62), 0.35)
-	var claw := Mats.flat(Color(0.2, 0.18, 0.12), 0.4)
-	var ember := Mats.glow(Color(1.0, 0.18, 0.05), 4.0)
+	var hair := Mats.flat(Color(0.012, 0.012, 0.016), 0.6)
+	var eye := Mats.eye()
+	var shadow := Mats.flat(Color(0.2, 0.22, 0.3), 0.7)
+	var lips := Mats.flat(Color(0.24, 0.26, 0.34), 0.45)
+	var mouth := Mats.flat(Color(0.08, 0.0, 0.01), 0.3)
+	var tooth := Mats.flat(Color(0.86, 0.84, 0.78), 0.25)
 	var blood := Mats.blood()
+	var outfit: Dictionary = OUTFITS[_rng.randi() % OUTFITS.size()]
+	var shirt := Mats.flat(outfit["shirt"], 0.85)
+	var pants := Mats.flat(outfit["pants"], 0.9)
+	var boots := Mats.flat(Color(0.05, 0.04, 0.035), 0.55)
+	var has_coat: bool = outfit["coat"] != null
+	var sleeve: Material = Mats.flat(outfit["coat"], 0.85) if has_coat else shirt
+	var long_hair := _rng.randf() < 0.45
 
 	var model := _joint(self, Vector3.ZERO)
-	_pelvis = _joint(model, Vector3(0, 1.0, 0))
-	_part(_pelvis, _capsule(0.12, 0.34), cloth, Vector3.ZERO, Vector3(0, 0, 90))
+	_pelvis = _joint(model, Vector3(0, 0.95, 0))
+	_part(_pelvis, _capsule(0.13, 0.36), pants, Vector3.ZERO, Vector3(0, 0, 90))
 
-	# Legs: thin, wrapped in rags, bare clawed feet.
+	# Legs in trousers, heavy boots.
 	for side in [-1.0, 1.0]:
-		var hip := _joint(_pelvis, Vector3(0.11 * side, 0, 0))
-		_part(hip, _capsule(0.055, 0.54), cloth, Vector3(0, -0.25, 0))
-		var knee := _joint(hip, Vector3(0, -0.5, 0))
-		_part(knee, _capsule(0.042, 0.54), skin, Vector3(0, -0.25, 0))
-		_part(knee, _boxm(Vector3(0.08, 0.04, 0.24)), skin, Vector3(0, -0.5, -0.07))
-		for t in 3:
-			_part(knee, _cone(0.008, 0.07), claw, Vector3(-0.025 + t * 0.025, -0.51, -0.21), Vector3(-90, 0, 0))
+		var hip := _joint(_pelvis, Vector3(0.1 * side, 0, 0))
+		_part(hip, _capsule(0.075, 0.52), pants, Vector3(0, -0.24, 0))
+		var knee := _joint(hip, Vector3(0, -0.47, 0))
+		_part(knee, _capsule(0.062, 0.5), pants, Vector3(0, -0.23, 0))
+		_part(knee, _boxm(Vector3(0.11, 0.1, 0.27)), boots, Vector3(0, -0.45, -0.045))
 		_hips.append(hip)
 		_knees.append(knee)
 
+	# Torso: shirt, blood soaked down the front, coat over it.
 	_spine = _joint(_pelvis, Vector3(0, 0.05, 0))
-	# Narrow chest with ribs showing through the open coat.
-	_part(_spine, _capsule(0.15, 0.72), skin, Vector3(0, 0.36, 0), Vector3.ZERO, Vector3(1.0, 1.0, 0.7))
-	for i in 5:
-		_part(_spine, _capsule(0.011, 0.24 - i * 0.015), skin, Vector3(0, 0.3 + i * 0.065, -0.1), Vector3(0, 0, 90))
-	var coat_mesh := CylinderMesh.new()
-	coat_mesh.top_radius = 0.18
-	coat_mesh.bottom_radius = 0.36
-	coat_mesh.height = 1.35
-	coat_mesh.cap_top = false
-	coat_mesh.cap_bottom = false
-	coat_mesh.radial_segments = 20
-	coat_mesh.rings = 6
-	_part(_spine, coat_mesh, Mats.coat(), Vector3(0, 0.0, 0.02))
-	# Old blood down the chest.
-	for i in 4:
-		_part(_spine, _capsule(0.013, _rng.randf_range(0.18, 0.34)), blood, Vector3(_rng.randf_range(-0.06, 0.06), 0.5, -0.108), Vector3(0, 0, _rng.randf_range(-8, 8)))
+	_part(_spine, _capsule(0.17, 0.7), shirt, Vector3(0, 0.33, 0), Vector3.ZERO, Vector3(1.05, 1.0, 0.72))
+	for i in 3:
+		_part(_spine, _boxm(Vector3(_rng.randf_range(0.06, 0.13), _rng.randf_range(0.1, 0.3), 0.012)), blood, Vector3(_rng.randf_range(-0.06, 0.06), _rng.randf_range(0.3, 0.52), -0.124))
+	if has_coat:
+		var length: float = outfit["coat_len"]
+		var coat_mesh := CylinderMesh.new()
+		coat_mesh.top_radius = 0.19
+		coat_mesh.bottom_radius = 0.34 if length > 1.0 else 0.27
+		coat_mesh.height = length
+		coat_mesh.cap_top = false
+		coat_mesh.cap_bottom = false
+		coat_mesh.radial_segments = 20
+		coat_mesh.rings = 6
+		_part(_spine, coat_mesh, Mats.coat(outfit["coat"], outfit["tatter"], length / 2.0, true), Vector3(0, 0.64 - length / 2.0, 0.01))
+		if outfit["fur"]:
+			var collar := TorusMesh.new()
+			collar.inner_radius = 0.08
+			collar.outer_radius = 0.13
+			_part(_spine, collar, Mats.flat(Color(0.2, 0.17, 0.13), 1.0), Vector3(0, 0.66, 0.01))
 
-	# Arms: too long, with long claws.
+	# Arms in sleeves, pale hands with bloodied fingers.
 	for side in [-1.0, 1.0]:
-		var sh := _joint(_spine, Vector3(0.21 * side, 0.64, 0))
-		_part(sh, _sphere(0.045), cloth, Vector3.ZERO)
-		_part(sh, _capsule(0.042, 0.56), skin, Vector3(0, -0.26, 0))
-		var el := _joint(sh, Vector3(0, -0.52, 0))
-		_part(el, _capsule(0.035, 0.56), skin, Vector3(0, -0.26, 0))
-		var hand := _joint(el, Vector3(0, -0.54, 0))
-		_part(hand, _boxm(Vector3(0.03, 0.09, 0.075)), skin, Vector3(0, -0.03, 0))
-		_part(hand, _sphere(0.03), blood, Vector3(0, -0.04, -0.01), Vector3.ZERO, Vector3(1.2, 1.4, 1.2))
+		var sh := _joint(_spine, Vector3(0.21 * side, 0.6, 0))
+		_part(sh, _sphere(0.07), sleeve, Vector3.ZERO)
+		_part(sh, _capsule(0.058, 0.5), sleeve, Vector3(0, -0.23, 0))
+		var el := _joint(sh, Vector3(0, -0.46, 0))
+		_part(el, _capsule(0.05, 0.46), sleeve, Vector3(0, -0.21, 0))
+		var hand := _joint(el, Vector3(0, -0.46, 0))
+		_part(hand, _boxm(Vector3(0.04, 0.1, 0.085)), skin, Vector3(0, -0.04, 0))
 		for f in 4:
-			_part(hand, _cone(0.008, 0.21), claw, Vector3(0, -0.17, -0.035 + f * 0.023), Vector3(180 + _rng.randf_range(-12, 12), 0, _rng.randf_range(-8, 8)))
+			_part(hand, _capsule(0.009, 0.1), skin, Vector3(0, -0.12, -0.03 + f * 0.02), Vector3(_rng.randf_range(-15, 5), 0, 0))
+		_part(hand, _sphere(0.03), blood, Vector3(0, -0.07, 0), Vector3.ZERO, Vector3(1.4, 1.6, 1.4))
 		_shoulders.append(sh)
 		_elbows.append(el)
 
 	# Neck and head.
-	_neck = _joint(_spine, Vector3(0, 0.7, -0.02))
-	_part(_neck, _capsule(0.045, 0.26), skin, Vector3(0, 0.1, 0))
-	_head = _joint(_neck, Vector3(0, 0.2, -0.02))
-	# Long narrow skull, heavy brow, slanted sunken sockets.
-	_part(_head, _sphere(0.11), skin, Vector3(0, 0.08, 0.01), Vector3.ZERO, Vector3(0.8, 1.35, 1.0))
-	_part(_head, _boxm(Vector3(0.12, 0.028, 0.04)), skin, Vector3(0, 0.118, -0.088), Vector3(12, 0, 0))
+	_neck = _joint(_spine, Vector3(0, 0.67, -0.01))
+	_part(_neck, _capsule(0.05, 0.18), skin, Vector3(0, 0.07, 0))
+	_head = _joint(_neck, Vector3(0, 0.15, 0))
+	_head.scale = Vector3(1.18, 1.18, 1.18)
+	_part(_head, _sphere(0.105), skin, Vector3(0, 0.09, 0), Vector3.ZERO, Vector3(0.88, 1.12, 1.0))
 	for side in [-1.0, 1.0]:
-		_part(_head, _sphere(0.026), dark, Vector3(0.04 * side, 0.09, -0.092), Vector3(0, 0, -18.0 * side), Vector3(1.35, 0.7, 0.6))
-		_part(_head, _sphere(0.007), ember, Vector3(0.04 * side, 0.088, -0.106))
-	_part(_head, _boxm(Vector3(0.018, 0.03, 0.012)), dark, Vector3(0, 0.035, -0.112))  # nose cavity
-	var hollow := Mats.flat(Color(0.12, 0.11, 0.12), 0.8)
-	for side in [-1.0, 1.0]:
-		_part(_head, _capsule(0.012, 0.07), skin, Vector3(0.062 * side, 0.045, -0.06), Vector3(0, 25.0 * side, 90))   # cheekbone
-		_part(_head, _sphere(0.03), hollow, Vector3(0.06 * side, 0.0, -0.045), Vector3.ZERO, Vector3(0.5, 1.2, 1.0))     # sunken cheek
-		_part(_head, _sphere(0.035), hollow, Vector3(0.075 * side, 0.12, -0.02), Vector3.ZERO, Vector3(0.4, 1.0, 1.0))   # temple hollow
-	for i in 7:
-		var strand := _capsule(0.004, _rng.randf_range(0.12, 0.25))
-		_part(_head, strand, Mats.flat(Color(0.05, 0.05, 0.05), 1.0), Vector3(_rng.randf_range(-0.05, 0.05), 0.12, _rng.randf_range(0.0, 0.09)), Vector3(_rng.randf_range(10, 40), 0, _rng.randf_range(-30, 30)))  # lank hair
-	_part(_head, _boxm(Vector3(0.095, 0.05, 0.05)), mouth, Vector3(0, -0.04, -0.085))
-	for i in 9:
-		var x := lerpf(-0.042, 0.042, i / 8.0)
-		var length := 0.07 if (i == 1 or i == 7) else _rng.randf_range(0.03, 0.05)
-		_part(_head, _cone(0.006, length), tooth, Vector3(x, -0.06 - length * 0.35, -0.108 + absf(x) * 0.5), Vector3(180, 0, _rng.randf_range(-10, 10)))
+		_part(_head, _boxm(Vector3(0.012, 0.04, 0.025)), skin, Vector3(0.093 * side, 0.09, 0.0))   # ear
+		# Slanted almond eyes, black and wet, outer corners up.
+		_part(_head, _sphere(0.022), eye, Vector3(0.037 * side, 0.104, -0.09), Vector3(0, 0, 16.0 * side), Vector3(1.7, 0.66, 0.65))
+		_part(_head, _boxm(Vector3(0.04, 0.008, 0.01)), shadow, Vector3(0.037 * side, 0.088, -0.094), Vector3(0, 0, 10.0 * side))    # dark under-eye
+		_part(_head, _boxm(Vector3(0.04, 0.009, 0.012)), hair, Vector3(0.036 * side, 0.127, -0.098), Vector3(0, 0, -16.0 * side))   # brow, angled down
+	_part(_head, _boxm(Vector3(0.022, 0.045, 0.03)), skin, Vector3(0, 0.07, -0.107), Vector3(-8, 0, 0))   # nose
+	_part(_head, _boxm(Vector3(0.062, 0.011, 0.02)), lips, Vector3(0, 0.03, -0.1))
+	_part(_head, _boxm(Vector3(0.06, 0.03, 0.05)), mouth, Vector3(0, 0.012, -0.082))
+	# Jet-black hair: a cap, plus long strands or a messy crop.
+	_part(_head, _sphere(0.113), hair, Vector3(0, 0.135, 0.014), Vector3(-8, 0, 0), Vector3(0.92, 0.82, 1.04))
+	for i in 6:
+		var fx := lerpf(-0.07, 0.07, i / 5.0)
+		_part(_head, _capsule(0.014, _rng.randf_range(0.07, 0.11)), hair, Vector3(fx, 0.155, -0.075), Vector3(_rng.randf_range(-35, -20), 0, _rng.randf_range(-15, 15)))
+	var strands := 14 if long_hair else 9
+	for i in strands:
+		var a := lerpf(-1.9, 1.9, i / float(strands - 1))
+		var length := _rng.randf_range(0.28, 0.42) if long_hair else _rng.randf_range(0.06, 0.1)
+		var px := sin(a) * 0.09
+		var pz := cos(a) * 0.07 + 0.01
+		_part(_head, _capsule(0.016, length), hair, Vector3(px, 0.13 - length * 0.42, pz), Vector3(_rng.randf_range(-6, 12), 0, -rad_to_deg(a) * 0.12))
+	# Rows of small pointed teeth, upper and lower.
+	for row in 2:
+		for i in 7:
+			var x := lerpf(-0.026, 0.026, i / 6.0)
+			_part(_head, _cone(0.0045, 0.02), tooth, Vector3(x, 0.017, -0.1 + row * 0.012 + absf(x) * 0.4), Vector3(180, 0, 0))
 
-	_jaw = _joint(_head, Vector3(0, -0.06, -0.02))
-	_part(_jaw, _boxm(Vector3(0.09, 0.03, 0.11)), skin, Vector3(0, -0.035, -0.055))
-	_part(_jaw, _boxm(Vector3(0.075, 0.02, 0.08)), mouth, Vector3(0, -0.017, -0.06))
-	for i in 8:
-		var x := lerpf(-0.036, 0.036, i / 7.0)
-		_part(_jaw, _cone(0.005, _rng.randf_range(0.025, 0.045)), tooth, Vector3(x, -0.0, -0.1 + absf(x) * 0.5), Vector3(0, 0, _rng.randf_range(-10, 10)))
-	# Blood smeared down the chin.
-	for i in 4:
-		_part(_jaw, _capsule(0.009, _rng.randf_range(0.07, 0.15)), blood, Vector3(_rng.randf_range(-0.035, 0.035), -0.08, -0.1), Vector3(_rng.randf_range(-10, 10), 0, _rng.randf_range(-10, 10)))
+	_jaw = _joint(_head, Vector3(0, 0.02, -0.02))
+	_part(_jaw, _boxm(Vector3(0.085, 0.035, 0.09)), skin, Vector3(0, -0.028, -0.05))
+	_part(_jaw, _boxm(Vector3(0.058, 0.01, 0.06)), mouth, Vector3(0, -0.008, -0.06))
+	_part(_jaw, _boxm(Vector3(0.06, 0.01, 0.018)), lips, Vector3(0, -0.01, -0.093))
+	for row in 2:
+		for i in 6:
+			var x := lerpf(-0.022, 0.022, i / 5.0)
+			_part(_jaw, _cone(0.004, 0.017), tooth, Vector3(x, -0.0, -0.088 + row * 0.012 + absf(x) * 0.4))
+	# Blood around the mouth and down the chin.
+	for i in 5:
+		_part(_jaw, _capsule(0.007, _rng.randf_range(0.04, 0.11)), blood, Vector3(_rng.randf_range(-0.035, 0.035), -0.05, -0.095), Vector3(_rng.randf_range(-10, 10), 0, _rng.randf_range(-12, 12)))
+	_part(_head, _capsule(0.006, 0.05), blood, Vector3(0.03, 0.02, -0.098), Vector3(0, 0, 70))
 
 	# Drips falling from the chin.
 	var drips := GPUParticles3D.new()
-	drips.amount = 5
+	drips.amount = 4
 	drips.lifetime = 1.0
 	drips.randomness = 0.6
 	drips.visibility_aabb = AABB(Vector3(-1, -3, -1), Vector3(2, 4, 2))
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-	pm.emission_sphere_radius = 0.025
+	pm.emission_sphere_radius = 0.02
 	pm.gravity = Vector3(0, -9.8, 0)
-	pm.initial_velocity_min = 0.0
 	pm.initial_velocity_max = 0.2
 	pm.direction = Vector3(0, -1, 0)
-	pm.scale_min = 0.6
-	pm.scale_max = 1.2
 	drips.process_material = pm
 	var drop := SphereMesh.new()
-	drop.radius = 0.008
-	drop.height = 0.022
+	drop.radius = 0.007
+	drop.height = 0.02
 	drop.material = blood
 	drips.draw_pass_1 = drop
-	drips.position = Vector3(0, -0.1, -0.1)
+	drips.position = Vector3(0, -0.07, -0.09)
 	_jaw.add_child(drips)
+
+	# Fade out the many small parts at a distance (cheap LOD).
+	for mi in find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).visibility_range_end = 55.0
 
 
 func _process(delta: float) -> void:
 	_time += delta
 	var hspeed := Vector2(velocity.x, velocity.z).length()
-	var k := clampf(hspeed / 3.0, 0.0, 1.6)
+	var k := clampf(hspeed / 3.0, 0.0, 1.8)
 	var hunting := state == State.HUNT
-	var feeding := hunting and player != null and player.dead
-	_gait += delta * (1.5 + hspeed * 1.9)
+	var feeding: bool = hunting and target != null and target.dead
+	_gait += delta * (1.2 + hspeed * 1.9)
 	var s := sin(_gait)
 
-	# Posture: hunched, lower and further forward when hunting.
-	var target_lean := -0.35
+	# Posture: nearly upright when calm, low and forward when hunting.
+	var target_lean := -0.12
 	if state == State.SEARCH or state == State.SUSPICIOUS:
-		target_lean = -0.5
+		target_lean = -0.22
 	if hunting:
-		target_lean = -0.75
+		target_lean = -0.5
 	if feeding:
-		target_lean = -1.15
+		target_lean = -1.1
 	_lean = lerpf(_lean, target_lean, clampf(delta * 4.0, 0.0, 1.0))
-	_spine.rotation.x = _lean + sin(_time * 1.7) * 0.03
-	_pelvis.position.y = 1.0 - absf(s) * 0.05 * k - (0.15 if hunting else 0.0) - (0.35 if feeding else 0.0)
+	_spine.rotation.x = _lean + sin(_time * 1.5) * 0.02
+	_pelvis.position.y = 0.95 - absf(s) * 0.04 * k - (0.08 if hunting else 0.0) - (0.35 if feeding else 0.0)
 
 	for i in 2:
 		var sgn := 1.0 if i == 0 else -1.0
-		_hips[i].rotation.x = s * sgn * 0.55 * k + (0.3 if hunting else 0.0)
-		_knees[i].rotation.x = -(0.15 + 0.75 * k * maxf(0.0, cos(_gait) * sgn)) - (0.3 if hunting else 0.0)
-		var arm := -s * sgn * 0.35 * k + 0.3
-		var elbow := 0.4
+		_hips[i].rotation.x = s * sgn * 0.5 * k + (0.2 if hunting else 0.0)
+		_knees[i].rotation.x = -(0.05 + 0.8 * k * maxf(0.0, cos(_gait) * sgn)) - (0.2 if hunting else 0.0)
+		var arm := -s * sgn * 0.3 * k + 0.05
+		var elbow := 0.15 + 0.25 * k
 		if hunting:
-			arm = 1.15 + s * sgn * 0.45
-			elbow = 0.5 + sin(_time * 14.0 + i) * 0.15
+			arm = 0.95 + s * sgn * 0.35
+			elbow = 0.35 + sin(_time * 12.0 + i) * 0.12
 		if _attack_anim > 0.0:
-			arm = 1.9 * _attack_anim
+			arm = 1.7 * _attack_anim
 			elbow = 0.1
 		_shoulders[i].rotation.x = lerpf(_shoulders[i].rotation.x, arm, clampf(delta * 10.0, 0.0, 1.0))
-		_shoulders[i].rotation.z = sgn * 0.12
+		_shoulders[i].rotation.z = sgn * 0.08
 		_elbows[i].rotation.x = lerpf(_elbows[i].rotation.x, elbow, clampf(delta * 10.0, 0.0, 1.0))
 	_attack_anim = maxf(0.0, _attack_anim - delta * 3.0)
 
-	# Twitchy head: snaps to random angles, sometimes a sharp tilt.
+	# Mostly still head with the odd sudden jerk.
 	_twitch_timer -= delta
 	if _twitch_timer <= 0.0:
-		_twitch_timer = _rng.randf_range(0.25, 2.2) * (0.5 if hunting else 1.0)
-		var big := _rng.randf() < 0.2
-		_twitch_target = Vector3(_rng.randf_range(-0.3, 0.3), _rng.randf_range(-0.6, 0.6), _rng.randf_range(-0.7, 0.7) if big else _rng.randf_range(-0.15, 0.15))
-	_twitch = _twitch.lerp(_twitch_target, clampf(delta * 22.0, 0.0, 1.0))
-	_neck.rotation.x = -_lean * 0.6
-	_head.rotation = Vector3(-_lean * 0.3 + _twitch.x, _twitch.y, _twitch.z)
+		_twitch_timer = _rng.randf_range(0.8, 3.5) * (0.5 if hunting else 1.0)
+		var jerk := _rng.randf() < 0.25
+		_twitch_target = Vector3(_rng.randf_range(-0.15, 0.15), _rng.randf_range(-0.5, 0.5), _rng.randf_range(-0.45, 0.45) if jerk else _rng.randf_range(-0.06, 0.06))
+	_twitch = _twitch.lerp(_twitch_target, clampf(delta * 18.0, 0.0, 1.0))
+	_neck.rotation.x = -_lean * 0.75
+	_head.rotation = Vector3(-_lean * 0.25 + _twitch.x, _twitch.y, _twitch.z)
 
-	# Jaw hangs open; wide and shuddering when hunting or growling.
-	var open := 0.22 + sin(_time * 2.5) * 0.05
+	# Lips pull back over the teeth when growling, hunting or biting.
+	var open := 0.04
 	if _voice.playing:
-		open += 0.25 + sin(_time * 30.0) * 0.06
+		open = 0.3 + sin(_time * 30.0) * 0.05
 	if hunting:
-		open = 0.65 + sin(_time * 26.0) * 0.1
+		open = 0.5 + sin(_time * 22.0) * 0.08
+	if _attack_anim > 0.0:
+		open = 0.7
 	_jaw.rotation.x = -open
 
 	_update_voice(delta)
@@ -352,8 +397,17 @@ func _say(sounds: Array, db: float) -> void:
 
 # ------------------------------------------------------------------- AI
 
+## Freeze for t seconds (scripted moments, UV lamp later).
+func stun(t: float) -> void:
+	_stun = maxf(_stun, t)
+
+
 func _physics_process(delta: float) -> void:
 	if player == null or not is_instance_valid(player):
+		return
+	if _stun > 0.0:
+		_stun -= delta
+		velocity = Vector3.ZERO
 		return
 	_attack_cd -= delta
 	_update_senses(delta)
@@ -365,6 +419,11 @@ func _physics_process(delta: float) -> void:
 			if agent.is_navigation_finished():
 				speed = 0.0
 				_idle_timer -= delta
+				_look_timer -= delta
+				if _look_timer <= 0.0:
+					_look_timer = _rng.randf_range(0.8, 2.0)
+					_look_yaw = rotation.y + _rng.randf_range(-2.2, 2.2)
+				rotation.y = lerp_angle(rotation.y, _look_yaw, clampf(delta * 3.0, 0.0, 1.0))
 				if _idle_timer <= 0.0:
 					_pick_patrol_point()
 		State.SUSPICIOUS:
@@ -385,30 +444,70 @@ func _physics_process(delta: float) -> void:
 					_set_state(State.PATROL)
 		State.HUNT:
 			speed = HUNT_SPEED
-			_repath_timer -= delta
-			if _repath_timer <= 0.0:
-				_repath_timer = 0.2
-				agent.target_position = player.global_position if seeing else last_known
-			if player.dead:
-				speed = 0.0
-				_face(player.global_position, delta)
-			elif global_position.distance_to(player.global_position) < ATTACK_RANGE and _attack_cd <= 0.0:
-				_attack_cd = 1.2
-				_attack_anim = 1.0
-				player.take_damage(ATTACK_DAMAGE)
-			if _lost_timer > 5.0 and not player.dead:
+			if target == null or not is_instance_valid(target):
 				_set_state(State.SEARCH)
+			elif target.dead:
+				# Feed on a fallen survivor for a while; stay on the player for good.
+				speed = 0.0
+				_face(target.global_position, delta)
+				if target != player:
+					_feed_timer += delta
+					if _feed_timer > 8.0:
+						_feed_timer = 0.0
+						target = null
+						_set_state(State.PATROL)
+			else:
+				_repath_timer -= delta
+				if _repath_timer <= 0.0:
+					_repath_timer = 0.2
+					agent.target_position = target.global_position if seeing else last_known
+				var dist := global_position.distance_to(target.global_position)
+				if dist < 3.0:
+					_face(target.global_position, delta)
+				if dist < ATTACK_RANGE and _attack_cd <= 0.0:
+					_attack_cd = 1.2
+					_attack_anim = 1.0
+					target.take_damage(ATTACK_DAMAGE)
+				if _lost_timer > 5.0:
+					_set_state(State.SEARCH)
 
 	_move(speed, delta)
 
 
 func _update_senses(delta: float) -> void:
-	seeing = _can_see_player()
+	# Close range first: anything alive within reach, any direction.
+	if state != State.HUNT:
+		for p in get_tree().get_nodes_in_group("prey"):
+			if _senses_close(p):
+				target = p
+				last_known = p.global_position
+				_set_state(State.HUNT)
+				return
+	# Sight: keep the current target if still visible, otherwise the nearest seen.
+	var best: Node3D = null
+	var best_d := INF
+	for p in get_tree().get_nodes_in_group("prey"):
+		if _can_see(p):
+			var d := global_position.distance_to(p.global_position)
+			if p == target:
+				d *= 0.5
+			if d < best_d:
+				best_d = d
+				best = p
+	if state == State.HUNT and target != null and is_instance_valid(target) and not target.dead:
+		seeing = _can_see(target)
+		if not seeing and best != null:
+			target = best
+			seeing = true
+	else:
+		if best != null:
+			target = best
+		seeing = best != null
 	if seeing:
-		var dist := global_position.distance_to(player.global_position)
-		var rate := lerpf(2.5, 0.6, clampf(dist / 25.0, 0.0, 1.0))
+		var dist := global_position.distance_to(target.global_position)
+		var rate := lerpf(6.0, 0.8, clampf(dist / 25.0, 0.0, 1.0))
 		awareness = minf(1.0, awareness + rate * delta)
-		last_known = player.global_position
+		last_known = target.global_position
 		_lost_timer = 0.0
 		if awareness >= 1.0 and state != State.HUNT:
 			_set_state(State.HUNT)
@@ -420,39 +519,82 @@ func _update_senses(delta: float) -> void:
 			awareness = maxf(0.0, awareness - 0.2 * delta)
 
 
-func _can_see_player() -> bool:
-	if player.dead or player.is_hidden():
+func _can_see(p: Node3D) -> bool:
+	if p.dead or p.is_hidden():
 		return false
 	var eye_pos := global_position + Vector3.UP * 1.75
-	var target := player.eye_position()
-	var to_player := target - eye_pos
-	var dist := to_player.length()
-	var sight_range := 4.0 + 26.0 * player.get_visibility()
-	if state == State.HUNT:
+	var aim: Vector3 = p.eye_position()
+	var to_p := aim - eye_pos
+	var dist := to_p.length()
+	var sight_range: float = 4.0 + 26.0 * p.get_visibility()
+	if state == State.HUNT and p == target:
 		sight_range = maxf(sight_range, 14.0)
 	if dist > sight_range:
 		return false
 	if dist > 2.5:
 		var fwd := -global_transform.basis.z
-		if fwd.angle_to(to_player.normalized()) > deg_to_rad(FOV_DEG * 0.5):
+		if fwd.angle_to(to_p.normalized()) > deg_to_rad(FOV_DEG * 0.5):
 			return false
-	var q := PhysicsRayQueryParameters3D.create(eye_pos, target, 1 | 2)
+	var q := PhysicsRayQueryParameters3D.create(eye_pos, aim, 1 | 2 | 8)
 	q.exclude = [get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	return not hit.is_empty() and hit["collider"] == player
+	return not hit.is_empty() and hit["collider"] == p
 
 
-## Called through the "vampires" group by the player's footsteps.
+## Within arm's reach: it can smell and hear you, whichever way it faces.
+func _senses_close(p: Node3D) -> bool:
+	if p.dead or p.is_hidden():
+		return false
+	var from := global_position + Vector3.UP * 1.2
+	var to := p.global_position + Vector3.UP * 0.8
+	if from.distance_to(to) > PROXIMITY:
+		return false
+	var q := PhysicsRayQueryParameters3D.create(from, to, 1)
+	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+
+## Called through the "vampires" group by footsteps, screams and other noise.
 func hear_noise(pos: Vector3, radius: float) -> void:
 	if state == State.HUNT:
 		return
-	if global_position.distance_to(pos) <= radius:
-		last_known = pos
-		awareness = maxf(awareness, 0.35)
+	var dist := global_position.distance_to(pos)
+	if dist > radius:
+		return
+	last_known = pos
+	if dist <= maxf(radius * 0.5, PROXIMITY):
+		# Heard right beside it: go for whoever is closest to the sound.
+		var nearest: Node3D = null
+		var nd := 4.0
+		for p in get_tree().get_nodes_in_group("prey"):
+			var d := (p as Node3D).global_position.distance_to(pos)
+			if d < nd and not p.is_hidden():
+				nd = d
+				nearest = p
+		if nearest != null:
+			target = nearest
+			_set_state(State.HUNT)
+			return
+	awareness = maxf(awareness, 0.4)
+	_set_state(State.SEARCH)
+
+
+## Another vampire started hunting nearby.
+func pack_alert(from: Vector3, target_pos: Vector3, caller: Node, prey: Node3D = null) -> void:
+	if caller == self or state == State.HUNT or player == null or player.dead:
+		return
+	var dist := global_position.distance_to(from)
+	if dist > PACK_RADIUS:
+		return
+	last_known = target_pos
+	if dist < 18.0 and prey != null:
+		target = prey
+		_set_state(State.HUNT, false)
+	else:
+		awareness = maxf(awareness, 0.6)
 		_set_state(State.SEARCH)
 
 
-func _set_state(s: State) -> void:
+func _set_state(s: State, loud := true) -> void:
 	if s == state:
 		if s == State.SEARCH:
 			_search_timer = 8.0
@@ -472,8 +614,15 @@ func _set_state(s: State) -> void:
 		State.HUNT:
 			awareness = 1.0
 			_repath_timer = 0.0
-			_say(["shriek"], 8.0)
-			_voice_timer = 1.6
+			_lost_timer = 0.0
+			_face_instantly(last_known)
+			if loud:
+				_say(["shriek"], 8.0)
+				_voice_timer = 1.6
+				get_tree().call_group("vampires", "pack_alert", global_position, last_known, self, target)
+			else:
+				_say(["snarl", "growl_1"], 4.0)
+				_voice_timer = 1.0
 			started_hunt.emit()
 
 
@@ -496,6 +645,13 @@ func _move(speed: float, delta: float) -> void:
 	move_and_slide()
 
 
+func _face_instantly(point: Vector3) -> void:
+	var d := point - global_position
+	d.y = 0.0
+	if d.length() > 0.01:
+		rotation.y = atan2(-d.x, -d.z)
+
+
 func _face(point: Vector3, delta: float) -> void:
 	var d := point - global_position
 	d.y = 0.0
@@ -507,7 +663,7 @@ func _face(point: Vector3, delta: float) -> void:
 
 func _pick_patrol_point() -> void:
 	agent.target_position = _nav_point_near(home, 25.0)
-	_idle_timer = _rng.randf_range(1.5, 4.0)
+	_idle_timer = _rng.randf_range(2.0, 5.0)
 
 
 func _nav_point_near(p: Vector3, r: float) -> Vector3:

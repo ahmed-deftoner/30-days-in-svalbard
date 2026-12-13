@@ -28,6 +28,7 @@ var _threat: Label
 var _prompt: Label
 var _hint: Label
 var _big: Label
+var _meter: Label
 var _hint_time := 0.0
 var _damage := 0.0
 var _danger := 0.0
@@ -61,6 +62,8 @@ func _ready() -> void:
 	_prompt.offset_top += 140.0
 	_hint = _label(16, Color(0.75, 0.8, 0.9), HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_BOTTOM)
 	_big = _label(40, Color(0.92, 0.9, 0.88), HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_CENTER)
+	_meter = _label(16, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_TOP)
+	_meter.offset_top += 66.0
 
 	var dot := _label(14, Color(1, 1, 1, 0.35), HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_CENTER)
 	dot.text = "+"
@@ -89,8 +92,21 @@ func set_objective(t: String) -> void:
 	_objective.text = "> " + t
 
 
-func set_prompt(t: String) -> void:
+func set_prompt(t: String, progress := -1.0) -> void:
+	if progress >= 0.0 and t != "":
+		var n := int(round(clampf(progress, 0.0, 1.0) * 20.0))
+		t += "\n[" + "#".repeat(n) + "-".repeat(20 - n) + "]"
 	_prompt.text = t
+
+
+## A labelled bar under the objective (e.g. "GROUP NOISE"). value 0..1; label "" hides it.
+func set_meter(label: String, value: float) -> void:
+	if label == "":
+		_meter.text = ""
+		return
+	var n := int(round(clampf(value, 0.0, 1.0) * 20.0))
+	_meter.text = "%s  %s" % [label, "|".repeat(n) + ".".repeat(20 - n)]
+	_meter.modulate = Color(1.0, 1.0 - value * 0.8, 1.0 - value * 0.8)
 
 
 func show_hint(t: String, seconds: float) -> void:
@@ -117,7 +133,7 @@ func _text_label(t: String, size: int, color: Color) -> Label:
 
 ## Full-screen briefing with the task on the left and the town map on the right.
 ## The game stays paused until the player presses Space/Enter/E.
-func show_briefing(title: String, subtitle: String, body: String, features: Array, marks: Array, player: Node3D) -> void:
+func show_briefing(title: String, subtitle: String, body: String, features: Array, marks: Array, player: Node3D, world: Rect2, legend := "places to go") -> void:
 	# In-game map overlay (toggled with M).
 	_map_overlay = Control.new()
 	_map_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -134,6 +150,8 @@ func show_briefing(title: String, subtitle: String, body: String, features: Arra
 	big_map.features = features
 	big_map.marks = marks
 	big_map.player = player
+	big_map.world = world
+	big_map.legend = legend
 	big_map.title = "TOWN MAP   (M to close)"
 	_map_overlay.add_child(big_map)
 
@@ -148,11 +166,11 @@ func show_briefing(title: String, subtitle: String, body: String, features: Arra
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_briefing.add_child(center)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 70)
+	row.add_theme_constant_override("separation", 50)
 	center.add_child(row)
 
 	var col := VBoxContainer.new()
-	col.custom_minimum_size = Vector2(560, 0)
+	col.custom_minimum_size = Vector2(520, 0)
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	col.add_theme_constant_override("separation", 16)
 	row.add_child(col)
@@ -160,16 +178,18 @@ func show_briefing(title: String, subtitle: String, body: String, features: Arra
 	col.add_child(_text_label(subtitle, 18, Color(0.55, 0.6, 0.7)))
 	var b := _text_label(body, 18, Color(0.82, 0.82, 0.8))
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	b.custom_minimum_size = Vector2(560, 0)
+	b.custom_minimum_size = Vector2(520, 0)
 	col.add_child(b)
 	_begin_label = _text_label("Press SPACE to begin", 22, Color(0.95, 0.85, 0.6))
 	col.add_child(_begin_label)
 
 	var m := TownMap.new()
-	m.custom_minimum_size = Vector2(470, 820)
+	m.custom_minimum_size = Vector2(620, 820)
 	m.features = features
 	m.marks = marks
 	m.player = player
+	m.world = world
+	m.legend = legend
 	row.add_child(m)
 
 

@@ -45,6 +45,7 @@ var _hit_sfx: AudioStreamPlayer
 
 func _ready() -> void:
 	add_to_group("player")
+	add_to_group("prey")
 	collision_layer = 2
 	collision_mask = 1
 
@@ -101,6 +102,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		else:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif event.is_action_pressed("command") and not dead and not frozen:
+		_command_group()
 	elif event.is_action_pressed("flashlight") and not dead:
 		if battery > 0.0:
 			flashlight_on = not flashlight_on
@@ -144,6 +147,8 @@ func _physics_process(delta: float) -> void:
 	velocity.x = lerpf(velocity.x, dir.x * speed, clampf(accel * delta, 0.0, 1.0))
 	velocity.z = lerpf(velocity.z, dir.z * speed, clampf(accel * delta, 0.0, 1.0))
 	move_and_slide()
+	if moving and is_on_floor() and is_on_wall():
+		_try_step_up(dir)
 
 	# Stamina.
 	if sprinting:
@@ -201,6 +206,32 @@ func _update_flashlight(delta: float) -> void:
 			flashlight.light_energy = 5.0 if randf() > 0.35 else randf_range(0.2, 1.5)
 	else:
 		flashlight.light_energy = 5.0
+
+
+## Climb steps up to STEP_HEIGHT (porch stairs are 0.4 m).
+const STEP_HEIGHT := 0.45
+
+func _try_step_up(dir: Vector3) -> void:
+	var up := Vector3.UP * STEP_HEIGHT
+	var fwd := dir * 0.25
+	if test_move(global_transform, up):
+		return
+	var raised := global_transform.translated(up)
+	if test_move(raised, fwd):
+		return
+	global_position += up + fwd
+	apply_floor_snap()
+
+
+## Q: tell every survivor to wait here, or to follow again.
+func _command_group() -> void:
+	var group := get_tree().get_nodes_in_group("survivors").filter(func(s): return not s.dead and s.order != Survivor.Order.HOLD)
+	if group.is_empty():
+		return
+	var any_following := group.any(func(s): return s.order == Survivor.Order.FOLLOW)
+	for s in group:
+		(s as Survivor).set_order(Survivor.Order.WAIT if any_following else Survivor.Order.FOLLOW)
+	get_tree().call_group("hud", "show_hint", "Group: WAIT here" if any_following else "Group: FOLLOW me", 2.0)
 
 
 func _blocked_above() -> bool:
