@@ -89,10 +89,10 @@ var _sfx: AudioStreamPlayer
 func _init() -> void:
 	day_number = 5
 	day_title = "HUSH"
-	subtitle = "Second Street. The attic. Not a sound."
+	subtitle = "10 February. Second Street. The attic. Not a sound."
 	use_snow = false
 	vampire_spawns = [Vector3(-41.5, 0, -16), Vector3(-41.0, 0, 58), Vector3(-50, 0, -19)]
-	briefing = """Marta knew the house: an old couple on Second Street who went south before the dark. Above the hallway there's a hatch and a fold-down ladder, and an attic nobody would think to look in.
+	briefing = """Marit knew the house: an old couple on Second Street who went south before the dark. Above the hallway there's a hatch and a fold-down ladder, and an attic nobody would think to look in.
 
 Tonight they are going house to house. Not wandering. Searching, room by room, listening.
 
@@ -112,7 +112,7 @@ WASD move  ·  Ctrl/C crouch  ·  V hold breath  ·  E use / calm  ·  F torch  
 func setup_day() -> void:
 	GameState.ensure_defaults(5)
 	if GameState.survivors.is_empty():
-		GameState.survivors.assign(["Ana", "Henley", "Marta"])
+		GameState.survivors.assign(["Ingrid", "Henrik", "Marit"])
 	house = town.landmarks["ATTIC HOUSE"]
 	d = house["d"]
 	w = house["w"]
@@ -155,7 +155,7 @@ func after_setup() -> void:
 		s.hold_point = s.position
 		s.screamed.connect(_on_scream)
 		s.panic = randf_range(0.0, 0.25)
-		var kid: bool = names[i] in ["Nell", "Sam", "Jonah"]
+		var kid: bool = names[i] in ["Nora", "Eli", "Jonas"]
 		_steady[s] = randf_range(STEADY_MIN, STEADY_MAX - (0.015 if kid else 0.0))
 	objective("Get into the attic: the hatch is in the hallway ceiling")
 	hud.set_meter("", 0.0)

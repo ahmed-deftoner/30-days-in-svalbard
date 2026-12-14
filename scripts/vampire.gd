@@ -378,13 +378,13 @@ func _update_voice(delta: float) -> void:
 		return
 	match state:
 		State.PATROL:
-			_say(["growl_1", "growl_2", "growl_3", "clicks_1", "clicks_2"], -3.0)
+			_say(["growl_1", "growl_2", "growl_3", "growl_4", "clicks_1", "clicks_2"], -3.0)
 			_voice_timer = _rng.randf_range(4.0, 9.0)
 		State.SUSPICIOUS, State.SEARCH:
-			_say(["clicks_1", "clicks_2", "snarl"], 0.0)
+			_say(["clicks_1", "clicks_2", "snarl", "snarl_2", "growl_2"], 0.0)
 			_voice_timer = _rng.randf_range(2.0, 4.0)
 		State.HUNT:
-			_say(["growl_1", "growl_2", "snarl"], 4.0)
+			_say(["growl_1", "growl_3", "growl_4", "snarl", "snarl_2"], 4.0)
 			_voice_timer = _rng.randf_range(1.2, 2.2)
 
 
@@ -617,11 +617,11 @@ func _set_state(s: State, loud := true) -> void:
 			_lost_timer = 0.0
 			_face_instantly(last_known)
 			if loud:
-				_say(["shriek"], 8.0)
+				_say(["shriek_1", "shriek_2", "shriek_3", "shriek_4"], 6.0)
 				_voice_timer = 1.6
 				get_tree().call_group("vampires", "pack_alert", global_position, last_known, self, target)
 			else:
-				_say(["snarl", "growl_1"], 4.0)
+				_say(["snarl", "snarl_2", "growl_3"], 4.0)
 				_voice_timer = 1.0
 			started_hunt.emit()
 

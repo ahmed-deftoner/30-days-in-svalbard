@@ -36,6 +36,7 @@ var _briefing: Control
 var _begin_label: Label
 var _blink := 0.0
 var _map_overlay: Control
+var _pause_menu: Control
 
 
 func _ready() -> void:
@@ -193,6 +194,50 @@ func show_briefing(title: String, subtitle: String, body: String, features: Arra
 	row.add_child(m)
 
 
+func _menu_button(text: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(320, 46)
+	b.add_theme_font_size_override("font_size", 20)
+	b.focus_mode = Control.FOCUS_ALL
+	b.pressed.connect(cb)
+	return b
+
+
+func _build_pause_menu() -> void:
+	_pause_menu = Control.new()
+	_pause_menu.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause_menu.visible = false
+	add_child(_pause_menu)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.7)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause_menu.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause_menu.add_child(center)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 12)
+	center.add_child(col)
+	var t := _text_label("PAUSED", 34, Color(0.85, 0.87, 0.92))
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(t)
+	col.add_child(_menu_button("Resume", func(): set_paused_menu(false)))
+	col.add_child(_menu_button("Restart this day", func(): GameState.retry_day()))
+	col.add_child(_menu_button("Main menu", func(): GameState.goto_title()))
+	col.add_child(_menu_button("Quit to desktop", func(): get_tree().quit()))
+
+
+func set_paused_menu(on: bool) -> void:
+	if _pause_menu == null:
+		_build_pause_menu()
+	_pause_menu.visible = on
+	get_tree().paused = on
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on else Input.MOUSE_MODE_CAPTURED
+	if on:
+		(_pause_menu.find_children("*", "Button", true, false)[0] as Button).grab_focus()
+
+
 func close_briefing() -> void:
 	if _briefing:
 		_briefing.queue_free()
@@ -239,7 +284,9 @@ func _process(delta: float) -> void:
 		_begin_label.modulate.a = 0.55 + 0.45 * sin(_blink * 3.0)
 		if Input.is_action_just_pressed("begin") or Input.is_action_just_pressed("interact"):
 			close_briefing()
-	elif _map_overlay and Input.is_action_just_pressed("map") and _big.text == "":
+	elif Input.is_action_just_pressed("pause") and _big.text == "":
+		set_paused_menu(not (_pause_menu != null and _pause_menu.visible))
+	elif _map_overlay and Input.is_action_just_pressed("map") and _big.text == "" and not get_tree().paused:
 		_map_overlay.visible = not _map_overlay.visible
 	if _hint_time > 0.0:
 		_hint_time -= delta

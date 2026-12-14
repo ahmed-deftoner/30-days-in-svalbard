@@ -1,12 +1,12 @@
 extends DayBase
 ## Day 4 - Boarded Up: lead the group from the diner to the attic house on
 ## Second Street. Teaches group commands (Q wait / follow, hiding together).
-## Optional: fetch Jonah from under the porch of the family house on Elm Street.
+## Optional: fetch Jonas from under the porch of the family house on Elm Street.
 
-const DEFAULT_GROUP := ["Marta", "Henley", "Ana", "Ruiz"]
+const DEFAULT_GROUP := ["Marit", "Henrik", "Ingrid", "Ruiz"]
 const ARRIVE_RADIUS := 15.0
 
-## Henley's quiet way through the back lots (numbered marks on the map).
+## Henrik's quiet way through the back lots (numbered marks on the map).
 const WAYPOINTS := [Vector3(-13.0, 0, 10.0), Vector3(-22.0, 0, 18.5), Vector3(-31.0, 0, 11.0)]
 
 var start_names: Array[String] = []
@@ -27,7 +27,7 @@ var _tips: Array = [
 	[6.5, "Torch off (F) out here. The group follows you; keep them close."],
 	[13.0, "Q - the group WAITS while you scout ahead.  Q again - they FOLLOW."],
 	[20.0, "Crouch under a house or truck with them near, and they hide with you."],
-	[27.0, "Numbers 1-2-3 on the map (M): Henley's way through the back lots."],
+	[27.0, "Numbers 1-2-3 on the map (M): Henrik's way through the back lots."],
 ]
 var _warned_scream := false
 
@@ -35,15 +35,15 @@ var _warned_scream := false
 func _init() -> void:
 	day_number = 4
 	day_title = "BOARDED UP"
-	subtitle = "Day four of the dark. The boards on the diner windows are giving."
+	subtitle = "9 February. The boards on the diner windows are giving."
 	briefing = """Something has been testing the diner's back door all night. The boards won't hold another one.
 
-Henley knows a house on Second Street with a hidden attic: a hatch in the ceiling you'd never see unless you knew to look. Up there, nothing on the ground can reach us.
+Henrik knows a house on Second Street with a hidden attic: a hatch in the ceiling you'd never see unless you knew to look. Up there, nothing on the ground can reach us.
 
 YOUR TASK
 •  Lead everyone to the ATTIC HOUSE (circled on the map) and get them inside.
-•  The streets are watched. Henley's quiet way through the back lots is marked 1-2-3.
-•  Optional: Jonah never made it to the diner. If he's smart, he's under the porch of our house on Elm Street (!).
+•  The streets are watched. Henrik's quiet way through the back lots is marked 1-2-3.
+•  Optional: Jonas never made it to the diner. If he's smart, he's under the porch of our house on Elm Street (!).
 
 Stop the group with Q and scout ahead alone. Q again and they come to you. If you crawl under a house, they crawl in with you.
 
@@ -79,14 +79,14 @@ func setup_day() -> void:
 	door_it = add_interactable((attic_info["door"] as Vector3) + Vector3(0.4, 0.9, 0.0), "E  -  get everyone inside", 2.2)
 	door_it.interacted.connect(_on_door_used)
 
-	# Map: the attic house, Henley's numbered back-lot route, and Jonah.
+	# Map: the attic house, Henrik's numbered back-lot route, and Jonas.
 	var ap: Vector3 = attic_info["pos"]
 	map_marks.append({"pos": Vector2(ap.x, ap.z), "radius": 8.0, "label": "ATTIC"})
 	for i in WAYPOINTS.size():
 		var w: Vector3 = WAYPOINTS[i]
 		map_marks.append({"pos": Vector2(w.x, w.z), "radius": 2.2, "label": str(i + 1)})
 
-	if not GameState.flags.get("jonah_joined", false) and not GameState.survivors.has("Jonah"):
+	if not GameState.flags.get("jonas_joined", false) and not GameState.survivors.has("Jonas"):
 		_setup_jonah()
 
 
@@ -99,7 +99,7 @@ func _setup_jonah() -> void:
 	var inward := Vector3(porch.x - door.x, 0, porch.z - door.z).normalized()
 	var hide_pos := Vector3(porch.x, 0, porch.z) + inward * 1.4
 	jonah_dummy = _crouched_figure(hide_pos, atan2(inward.x, inward.z))
-	jonah_it = add_interactable(Vector3(door.x, 0.8, door.z) + inward * 0.9, "E  -  \"Jonah. It's me. Come out.\"", 2.0)
+	jonah_it = add_interactable(Vector3(door.x, 0.8, door.z) + inward * 0.9, "E  -  \"Jonas. It's me. Come out.\"", 2.0)
 	jonah_it.interacted.connect(_on_jonah_found)
 	jonah_mark = {"pos": Vector2(door.x, door.z), "radius": 5.0, "label": "!"}
 	map_marks.append(jonah_mark)
@@ -205,26 +205,26 @@ func _update_objective() -> void:
 	var alive := alive_survivors().size() - arrived.size()
 	var text := "Lead the group to the attic house on Second Street  (%d with you)" % maxi(alive, 0)
 	if jonah_it != null and is_instance_valid(jonah_it) and jonah_it.enabled:
-		text += "   ·   optional: Jonah, Elm Street (!)"
+		text += "   ·   optional: Jonas, Elm Street (!)"
 	objective(text)
 
 
 func _on_jonah_found(_src: Interactable) -> void:
-	if GameState.flags.get("jonah_joined", false):
+	if GameState.flags.get("jonas_joined", false):
 		return
 	jonah_it.enabled = false
 	var pos := Vector3(jonah_it.global_position.x, 0.1, jonah_it.global_position.z)
 	if jonah_dummy:
 		jonah_dummy.queue_free()
 		jonah_dummy = null
-	var j := spawn_survivor("Jonah", pos)
+	var j := spawn_survivor("Jonas", pos)
 	_watch(j, false)
-	if not GameState.survivors.has("Jonah"):
-		GameState.survivors.append("Jonah")
-	GameState.flags["jonah_joined"] = true
+	if not GameState.survivors.has("Jonas"):
+		GameState.survivors.append("Jonas")
+	GameState.flags["jonas_joined"] = true
 	GameState.flags["has_rifle"] = true
 	map_marks.erase(jonah_mark)
-	hint("Jonah crawls out with Dad's hunting rifle. You take it. Quiet for now.", 6.0)
+	hint("Jonas crawls out with Dad's hunting rifle. You take it. Quiet for now.", 6.0)
 	_update_objective()
 
 
@@ -280,7 +280,7 @@ func _finish() -> void:
 	var line := "%d made it into the attic house" % total
 	if lost > 0:
 		line += ", %d lost on the way" % lost
-	line += ". Henley pulls the ladder down.\n26 days until sunrise."
+	line += ". Henrik pulls the ladder down.\n26 days until the sun returns."
 	complete_day(line)
 
 

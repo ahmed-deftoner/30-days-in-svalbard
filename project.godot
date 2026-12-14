@@ -10,13 +10,15 @@ config_version=5
 
 [application]
 
-config/name="30-days-of-night"
-run/main_scene="res://scenes/main.tscn"
+config/name="Ghouls of Svalbard"
+run/main_scene="res://scenes/title.tscn"
+config/version="0.1.0"
 config/features=PackedStringArray("4.8", "Forward Plus")
 config/icon="res://icon.svg"
 
 [autoload]
 
+Cloud="*res://scripts/cloud.gd"
 GameState="*res://scripts/game_state.gd"
 
 [display]

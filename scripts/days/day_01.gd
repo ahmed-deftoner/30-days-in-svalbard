@@ -23,15 +23,15 @@ func _init() -> void:
 	day_number = 1
 	day_title = "LAST LIGHT"
 	map_legend = "fuses dumped around here"
-	subtitle = "The sun set at 2:14 this afternoon. It won't rise again for thirty days."
-	briefing = """An hour after sunset the whole town went dark. The phones are dead, the radio is static, and somebody pulled the main fuses out of the breaker box at the power station.
+	subtitle = "6 February. Thirty days until the sun reaches the old hospital steps."
+	briefing = """An hour after the storm closed the airport, the whole town went dark. The phones are dead, the radio is static, and somebody pulled the main fuses out of the breaker box at the power station.
 
-Old Henley swears he saw a stranger dumping something in the alleys between the houses. I've circled the spots on the map.
+Old Henrik swears he saw a stranger dumping something in the alleys between the houses. I've circled the spots on the map.
 
 YOUR TASK
 •  Find the 3 fuses (red circles on the map).
 •  Fit them into the breaker box at the POWER STATION, north end of Front Street.
-•  Optional: Henley's sled dogs went quiet in the kennel yard by the station (!).
+•  Optional: Henrik's sled dogs went quiet in the kennel yard by the station (!).
 
 They are fast, and they are everywhere. If one gets close it will know you're there. Keep your torch low, keep your steps quiet, and if you're seen, get under a house or a truck, crouch, and stay down.
 
@@ -88,7 +88,7 @@ func day_process(_delta: float) -> void:
 		var p := Vector2(player.global_position.x, player.global_position.z)
 		if _yard.grow(0.5).has_point(p):
 			_yard_entered = true
-			hint("Henley's dogs. All of them, still on their chains.", 4.0)
+			hint("Henrik's dogs. All of them, still on their chains.", 4.0)
 
 
 func _update_objective() -> void:
@@ -128,7 +128,7 @@ func _finish() -> void:
 	if day_over or player.dead:
 		return
 	GameState.flags["day1_done"] = true
-	complete_day("The generator coughs to life. 29 days until sunrise.")
+	complete_day("The generator coughs to life. 29 days until the sun returns.")
 
 
 func _power_on() -> void:

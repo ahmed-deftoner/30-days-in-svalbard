@@ -61,6 +61,8 @@ func _draw() -> void:
 				draw_rect(mr, INK, false, 2.0)
 			"truck":
 				draw_rect(mr, INK)
+			"fire":
+				draw_circle(mr.get_center(), 3.0, Color(0.85, 0.35, 0.05))
 			"landmark":
 				draw_rect(mr, Color(0.38, 0.33, 0.3))
 				draw_rect(mr, INK, false, 2.0)

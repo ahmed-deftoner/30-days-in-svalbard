@@ -23,6 +23,13 @@ var vampire_spawns: Array = Town.VAMPIRE_SPAWNS.duplicate()
 var map_marks: Array = []               # [{pos: Vector2(x, z), radius, label}]
 var map_legend := "places to go"        # what the red circles mean
 var use_snow := true
+## Random set dressing (min, max) per day: blood splatters, small fires, frozen bodies.
+## Placement changes every time the day is played.
+var dressing_blood := Vector2i(6, 14)
+var dressing_fires := Vector2i(0, 4)
+var dressing_corpses := Vector2i(0, 5)
+## Chance of a clear night with northern lights.
+var aurora_chance := 0.35
 
 # --- Shared objects -----------------------------------------------------------
 var town: Town
@@ -157,10 +164,12 @@ func complete_day(summary: String) -> void:
 	if day_over:
 		return
 	day_over = true
+	if day_number + 1 <= GameState.LAST_DAY:
+		GameState.save_progress(day_number + 1)
 	player.frozen = true
 	var next := day_number + 1
 	var has_next := next <= GameState.LAST_DAY and ResourceLoader.exists(GameState.day_scene(next))
-	var tail := "Press ENTER for Day %d   ·   R to replay" % next if has_next else "Press R to replay"
+	var tail := "Press ENTER for Day %d   ·   R to replay   ·   Esc for the menu" % next if has_next else "That's all the days so far.   R to replay   ·   Esc for the menu"
 	hud.show_message("DAY %d SURVIVED" % day_number, summary + "\n" + tail)
 
 
@@ -182,6 +191,7 @@ func _ready() -> void:
 	add_child(town)
 	town.build()
 	setup_day()
+	_scatter_dressing()
 	town.bake_navmesh()
 
 	_spawn_player()
@@ -207,6 +217,28 @@ func _ready() -> void:
 	for s in vampire_spawns:
 		spawn_vampire(s)
 	on_vampires_spawned()
+
+
+func _scatter_dressing() -> void:
+	var r := RandomNumberGenerator.new()
+	r.randomize()
+	var avoid: Array = [player_start]
+	for it in get_tree().get_nodes_in_group("interactables"):
+		avoid.append((it as Node3D).global_position if (it as Node3D).is_inside_tree() else (it as Node3D).position)
+	for s in survivors():
+		avoid.append((s as Node3D).position)
+	for m in map_marks:
+		var mp: Vector2 = m["pos"]
+		avoid.append(Vector3(mp.x, 0, mp.y))
+	town.scatter_dressing(r.randi(),
+		r.randi_range(dressing_blood.x, dressing_blood.y),
+		r.randi_range(dressing_fires.x, dressing_fires.y),
+		r.randi_range(dressing_corpses.x, dressing_corpses.y),
+		avoid)
+	if r.randf() < aurora_chance:
+		var a := Aurora.new()
+		a.intensity = r.randf_range(0.25, 0.45)
+		add_child(a)
 
 
 func _on_briefing_closed() -> void:
@@ -247,6 +279,8 @@ func _process(delta: float) -> void:
 	if day_over:
 		if Input.is_action_just_pressed("restart"):
 			GameState.retry_day()
+		elif Input.is_action_just_pressed("pause"):
+			GameState.goto_title()
 		elif Input.is_action_just_pressed("begin") and not player.dead:
 			GameState.goto_day(day_number + 1)
 

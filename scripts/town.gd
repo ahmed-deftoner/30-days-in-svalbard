@@ -5,7 +5,7 @@ class_name Town
 ## then change it (hollow out buildings, add props), then town.bake_navmesh().
 ##
 ## Useful data after build():
-##   landmarks   {name: info}  storefronts by sign ("DINER", "SHERIFF", "GENERAL STORE",
+##   landmarks   {name: info}  storefronts by sign ("DINER", "POLICE", "GENERAL STORE",
 ##               "RADIO", "PHARMACY", "HOTEL", "HARDWARE", "POST OFFICE", "BAR",
 ##               "LAUNDROMAT"), plus "ATTIC HOUSE", "CHURCH", "SCHOOL", "GAS",
 ##               "TOWN SQUARE", "WATER TOWER", "POWER STATION".
@@ -35,16 +35,16 @@ const STREETS := [
 ]
 
 const HOUSE_COLORS := [
-	Color(0.36, 0.2, 0.14),   # barn red
-	Color(0.2, 0.25, 0.3),    # faded blue
-	Color(0.32, 0.3, 0.24),   # khaki
-	Color(0.18, 0.24, 0.2),   # dull green
-	Color(0.4, 0.38, 0.34),   # weathered white
-	Color(0.3, 0.22, 0.12),   # brown
-	Color(0.34, 0.31, 0.16),  # mustard
+	Color(0.5, 0.14, 0.1),    # falu red
+	Color(0.58, 0.44, 0.12),  # ochre
+	Color(0.16, 0.3, 0.42),   # fjord blue
+	Color(0.18, 0.34, 0.24),  # pine green
+	Color(0.46, 0.42, 0.36),  # weathered white
+	Color(0.36, 0.2, 0.3),    # plum
+	Color(0.2, 0.38, 0.38),   # teal
 ]
 ## Assigned in this order to the lots on Front Street, so they always exist.
-const STORE_NAMES := ["SHERIFF", "DINER", "GENERAL STORE", "RADIO", "PHARMACY", "HOTEL", "HARDWARE", "POST OFFICE", "BAR", "LAUNDROMAT"]
+const STORE_NAMES := ["POLICE", "DINER", "GENERAL STORE", "RADIO", "PHARMACY", "HOTEL", "HARDWARE", "POST OFFICE", "BAR", "LAUNDROMAT"]
 
 ## Default vampire patrol homes spread across town.
 const VAMPIRE_SPAWNS := [
@@ -68,7 +68,9 @@ func build() -> void:
 	nav_region = NavigationRegion3D.new()
 	add_child(nav_region)
 	_build_town(nav_region)
+	_build_svalbard_props(nav_region)
 	_build_bounds(nav_region)
+	_build_backdrop()
 	_scatter_blood()
 
 
@@ -909,3 +911,410 @@ func _cylinder(parent: Node, radius: float, height: float, pos: Vector3, color: 
 	body.position = pos
 	parent.add_child(body)
 
+
+
+# ------------------------------------------------------------- Svalbard
+
+const TOWN_NAME := "SVARTBYEN"
+
+
+## Polar bear warning signs at the edges of town, a welcome sign and parked
+## snowmobiles: the things every Svalbard settlement has.
+func _build_svalbard_props(parent: Node) -> void:
+	for sgn in [[Vector3(-8.2, 0, 70), PI / 2.0], [Vector3(8.2, 0, -60), -PI / 2.0], [Vector3(-60, 0, 22), PI / 2.0], [Vector3(60, 0, -28), -PI / 2.0]]:
+		_bear_sign(parent, sgn[0], sgn[1])
+	var welcome := Label3D.new()
+	welcome.text = "VELKOMMEN TIL " + TOWN_NAME + "\nSVALBARD"
+	welcome.font_size = 64
+	welcome.modulate = Color(0.75, 0.75, 0.7)
+	welcome.position = Vector3(8.0, 2.6, 76)
+	welcome.rotation.y = -PI / 2.0
+	add_child(welcome)
+	_box_m(parent, Vector3(0.15, 2.4, 0.15), Vector3(8.2, 1.2, 74.6), Mats.flat(Color(0.15, 0.12, 0.1)), true)
+	_box_m(parent, Vector3(0.15, 2.4, 0.15), Vector3(8.2, 1.2, 77.4), Mats.flat(Color(0.15, 0.12, 0.1)), true)
+	_box_m(parent, Vector3(0.08, 1.0, 3.2), Vector3(8.15, 2.6, 76), Mats.flat(Color(0.12, 0.16, 0.22)), false)
+	# Snowmobiles parked beside houses.
+	var colors := [Color(0.6, 0.08, 0.06), Color(0.1, 0.12, 0.14), Color(0.65, 0.5, 0.05), Color(0.1, 0.2, 0.45)]
+	var placed := 0
+	for b in buildings:
+		if placed >= 16 or rng.randf() > 0.4:
+			continue
+		var root: Node3D = b["root"]
+		var d: float = b["d"]
+		var w: float = b["w"]
+		var local := Vector3(-d / 2.0 - 1.2, 0, (w / 2.0 - 1.2) * (1.0 if rng.randf() < 0.5 else -1.0))
+		var world := root.to_global(local) if root.is_inside_tree() else (b["pos"] as Vector3) + local.rotated(Vector3.UP, b["yaw"])
+		var fp := Rect2(world.x - 1.4, world.z - 1.4, 2.8, 2.8)
+		var on_street := false
+		for st in STREETS:
+			if fp.intersects(st["rect"]):
+				on_street = true
+		if on_street:
+			continue
+		_snowmobile(parent, world, (b["yaw"] as float) + rng.randf_range(-0.4, 0.4), colors[rng.randi() % colors.size()])
+		placed += 1
+
+
+func _bear_sign(parent: Node, pos: Vector3, yaw: float) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.rotation.y = yaw
+	parent.add_child(root)
+	_box_m(root, Vector3(0.1, 2.6, 0.1), Vector3(0, 1.3, 0), Mats.flat(Color(0.5, 0.5, 0.5), 0.4, 0.7), true)
+	for layer in [[Vector3(1.3, 1.15, 0.04), Color(0.7, 0.06, 0.05), 0.0], [Vector3(1.0, 0.86, 0.05), Color(0.85, 0.84, 0.8), 0.02]]:
+		var tri := MeshInstance3D.new()
+		var pm := PrismMesh.new()
+		pm.size = layer[0]
+		tri.mesh = pm
+		tri.material_override = Mats.flat(layer[1], 0.6)
+		tri.position = Vector3(0, 2.75 if layer[2] == 0.0 else 2.7, -0.06 - layer[2])
+		root.add_child(tri)
+	# A bear walking left, in black, built from a few shapes.
+	var black := Mats.flat(Color(0.03, 0.03, 0.03), 0.8)
+	_box_m(root, Vector3(0.36, 0.14, 0.02), Vector3(0.02, 2.58, -0.1), black, false)
+	_box_m(root, Vector3(0.1, 0.09, 0.02), Vector3(-0.2, 2.64, -0.1), black, false)
+	for lx in [-0.1, 0.12]:
+		_box_m(root, Vector3(0.05, 0.1, 0.02), Vector3(lx, 2.47, -0.1), black, false)
+	var txt := Label3D.new()
+	txt.text = "ISBJØRNFARE\nPOLAR BEARS"
+	txt.font_size = 36
+	txt.modulate = Color(0.85, 0.84, 0.8)
+	txt.position = Vector3(0, 1.85, -0.07)
+	txt.rotation.y = PI
+	root.add_child(txt)
+
+
+func _snowmobile(parent: Node, pos: Vector3, yaw: float, color: Color) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.rotation.y = yaw
+	parent.add_child(root)
+	var paint := Mats.flat(color, 0.35, 0.3)
+	var dark := Mats.flat(Color(0.04, 0.04, 0.04), 0.8)
+	_box_m(root, Vector3(1.0, 0.5, 2.6), Vector3(0, 0.45, 0), dark, true)          # track tunnel
+	_box_m(root, Vector3(0.95, 0.45, 1.0), Vector3(0, 0.75, -0.9), paint, false)    # hood
+	_box_m(root, Vector3(0.5, 0.2, 1.1), Vector3(0, 0.82, 0.45), Mats.flat(Color(0.08, 0.07, 0.07), 0.9), false)  # seat
+	_box_m(root, Vector3(0.7, 0.35, 0.04), Vector3(0, 1.1, -0.55), Mats.flat(Color(0.2, 0.25, 0.3), 0.05, 0.3), false)  # windshield
+	_box_m(root, Vector3(0.8, 0.05, 0.08), Vector3(0, 1.05, -0.35), dark, false)    # handlebar
+	for sx in [-0.4, 0.4]:
+		_box_m(root, Vector3(0.12, 0.05, 1.1), Vector3(sx, 0.08, -1.3), dark, false)  # skis
+	_box_m(root, Vector3(0.9, 0.08, 1.9), Vector3(0, 0.95, 0.1), Mats.snow(), false, 50.0)
+
+
+## Flat-topped Arctic mountains ringing the valley. Mostly lost in the fog in
+## play; visible on the title screen and in the intro.
+func _build_backdrop() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 78
+	for i in 18:
+		var a := TAU * i / 18.0 + r.randf_range(-0.1, 0.1)
+		var dist := r.randf_range(170.0, 240.0)
+		var m := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		var base := r.randf_range(45.0, 80.0)
+		cm.bottom_radius = base
+		cm.top_radius = base * r.randf_range(0.3, 0.55)
+		cm.height = r.randf_range(40.0, 75.0)
+		cm.radial_segments = 7
+		cm.rings = 2
+		m.mesh = cm
+		m.material_override = Mats.snow(false, Color(0.55, 0.6, 0.7))
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.position = Vector3(cos(a) * dist, cm.height / 2.0 - 4.0, sin(a) * dist)
+		m.rotation.y = r.randf() * TAU
+		add_child(m)
+
+
+# ------------------------------------------------------------- dressing
+
+## Random set dressing so each day (and each play) looks different:
+## blood on the snow, small fires, frozen bodies. Avoids buildings, the given
+## points (objectives, start) and keeps fires to `fires` lights.
+## Call after the day has placed its objectives and before bake_navmesh().
+func scatter_dressing(seed_value: int, blood: int, fires: int, corpses: int, avoid: Array) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = seed_value
+	var tex := [_make_blood_texture(seed_value + 11, false), _make_blood_texture(seed_value + 12, false), _make_blood_texture(seed_value + 13, true)]
+	var used: Array[Vector3] = []
+	for i in blood:
+		var p := _random_spot(r, avoid + used, 1.0, true)
+		if p == Vector3.INF:
+			continue
+		var dc := Decal.new()
+		var idx := r.randi() % 3
+		dc.texture_albedo = tex[idx]
+		var sz := r.randf_range(2.0, 6.5)
+		dc.size = Vector3(sz, 2.0, sz * (0.45 if idx == 2 else 1.0))
+		dc.position = p + Vector3(0, 0.5, 0)
+		dc.rotation.y = r.randf() * TAU
+		dc.albedo_mix = 0.95
+		add_child(dc)
+	for i in fires:
+		var p := _random_spot(r, avoid + used, 3.0, r.randf() < 0.5)
+		if p == Vector3.INF:
+			continue
+		used.append(p)
+		_fire(nav_region, p, r)
+	for i in corpses:
+		var p := _random_spot(r, avoid + used, 2.0, true)
+		if p == Vector3.INF:
+			continue
+		used.append(p)
+		_frozen_body(self, p, r.randf() * TAU, r.randi() % 4, r)
+		if r.randf() < 0.6:
+			var dc := Decal.new()
+			dc.texture_albedo = tex[r.randi() % 2]
+			dc.size = Vector3(2.2, 2.0, 2.2)
+			dc.position = p + Vector3(0, 0.5, 0)
+			dc.modulate = Color(0.6, 0.6, 0.7)
+			add_child(dc)
+
+
+func _random_spot(r: RandomNumberGenerator, avoid: Array, clearance: float, allow_street: bool) -> Vector3:
+	for attempt in 60:
+		var p: Vector3
+		var pick := r.randf()
+		if pick < 0.45 and not alleys.is_empty():
+			p = alleys[r.randi() % alleys.size()] + Vector3(r.randf_range(-1.5, 1.5), 0, r.randf_range(-1.5, 1.5))
+		elif pick < 0.75 and allow_street:
+			var st: Dictionary = STREETS[r.randi() % STREETS.size()]
+			var rect: Rect2 = st["rect"]
+			p = Vector3(r.randf_range(rect.position.x + 1, rect.end.x - 1), 0, r.randf_range(rect.position.y + 1, rect.end.y - 1))
+		else:
+			p = Vector3(r.randf_range(WORLD.position.x + 6, WORLD.end.x - 6), 0, r.randf_range(WORLD.position.y + 20, WORLD.end.y - 6))
+		p.y = 0.0
+		var fp := Rect2(p.x - clearance, p.z - clearance, clearance * 2.0, clearance * 2.0)
+		var ok := WORLD.grow(-4.0).encloses(fp)
+		if ok and not allow_street:
+			for st in STREETS:
+				if fp.intersects(st["rect"]):
+					ok = false
+		if ok:
+			for t in _taken:
+				if fp.intersects(t):
+					ok = false
+					break
+		if ok:
+			for a in avoid:
+				if Vector2(p.x - a.x, p.z - a.z).length() < clearance + 3.0:
+					ok = false
+					break
+		if ok:
+			return p
+	return Vector3.INF
+
+
+## A burning oil drum or a burning debris pile: flames, smoke, warm light, crackle.
+func _fire(parent: Node, pos: Vector3, r: RandomNumberGenerator) -> void:
+	var drum := r.randf() < 0.55
+	var flame_y := 1.0
+	if drum:
+		_cylinder(parent, 0.32, 0.95, pos + Vector3(0, 0.475, 0), Color(0.18, 0.12, 0.08))
+	else:
+		flame_y = 0.4
+		for i in 5:
+			var b := _box_m(parent, Vector3(r.randf_range(0.6, 1.4), 0.15, r.randf_range(0.15, 0.3)), pos + Vector3(r.randf_range(-0.4, 0.4), 0.1 + i * 0.07, r.randf_range(-0.4, 0.4)), Mats.flat(Color(0.05, 0.035, 0.03), 0.95), i == 0)
+			b.rotation.y = r.randf() * TAU
+	# Flames.
+	var flames := GPUParticles3D.new()
+	flames.amount = 40
+	flames.lifetime = 0.65
+	flames.position = pos + Vector3(0, flame_y, 0)
+	flames.visibility_aabb = AABB(Vector3(-2, -1, -2), Vector3(4, 5, 4))
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pm.emission_sphere_radius = 0.25 if drum else 0.45
+	pm.direction = Vector3(0, 1, 0)
+	pm.spread = 12.0
+	pm.initial_velocity_min = 0.35
+	pm.initial_velocity_max = 0.9
+	pm.gravity = Vector3(0, 0.4, 0)
+	pm.scale_min = 0.6
+	pm.scale_max = 1.2
+	var grad := Gradient.new()
+	grad.set_color(0, Color(0.9, 0.6, 0.25, 0.9))
+	grad.add_point(0.35, Color(0.85, 0.3, 0.06, 0.7))
+	grad.set_color(1, Color(0.4, 0.06, 0.02, 0.0))
+	var gt := GradientTexture1D.new()
+	gt.gradient = grad
+	pm.color_ramp = gt
+	var sc := Curve.new()
+	sc.add_point(Vector2(0, 0.6))
+	sc.add_point(Vector2(0.3, 1.0))
+	sc.add_point(Vector2(1, 0.1))
+	var sct := CurveTexture.new()
+	sct.curve = sc
+	pm.scale_curve = sct
+	flames.process_material = pm
+	var q := QuadMesh.new()
+	q.size = Vector2(0.4, 0.55)
+	var fm := StandardMaterial3D.new()
+	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	fm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	fm.vertex_color_use_as_albedo = true
+	fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fm.albedo_texture = _soft_dot()
+	q.material = fm
+	flames.draw_pass_1 = q
+	add_child(flames)
+	# Smoke.
+	var smoke := GPUParticles3D.new()
+	smoke.amount = 16
+	smoke.lifetime = 4.0
+	smoke.position = pos + Vector3(0, flame_y + 0.6, 0)
+	smoke.visibility_aabb = AABB(Vector3(-4, -1, -4), Vector3(8, 10, 8))
+	var sp := ParticleProcessMaterial.new()
+	sp.direction = Vector3(0.2, 1, 0)
+	sp.spread = 15.0
+	sp.initial_velocity_min = 0.6
+	sp.initial_velocity_max = 1.0
+	sp.gravity = Vector3(0.3, 0.2, 0)
+	sp.scale_min = 1.0
+	sp.scale_max = 2.5
+	var sg := Gradient.new()
+	sg.set_color(0, Color(0.1, 0.09, 0.08, 0.5))
+	sg.set_color(1, Color(0.1, 0.1, 0.1, 0.0))
+	var sgt := GradientTexture1D.new()
+	sgt.gradient = sg
+	sp.color_ramp = sgt
+	smoke.process_material = sp
+	var sq := QuadMesh.new()
+	sq.size = Vector2(1.0, 1.0)
+	var sm := StandardMaterial3D.new()
+	sm.albedo_texture = _soft_dot()
+	sm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	sm.vertex_color_use_as_albedo = true
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sq.material = sm
+	smoke.draw_pass_1 = sq
+	add_child(smoke)
+	# Light and sound.
+	var l := FireLight.new()
+	l.light_color = Color(1.0, 0.55, 0.2)
+	l.base_energy = 2.2
+	l.omni_range = 9.0
+	l.light_volumetric_fog_energy = 1.5
+	l.shadow_enabled = true
+	l.position = pos + Vector3(0, flame_y + 0.5, 0)
+	add_child(l)
+	var snd := AudioStreamPlayer3D.new()
+	var st := (Sfx.get_stream("fire_crackle") as AudioStreamWAV).duplicate() as AudioStreamWAV
+	st.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	st.loop_begin = 0
+	st.loop_end = int(st.get_length() * st.mix_rate)
+	snd.stream = st
+	snd.unit_size = 3.0
+	snd.max_distance = 25.0
+	snd.autoplay = true
+	snd.position = pos + Vector3(0, 0.8, 0)
+	add_child(snd)
+	map_features.append({"rect": Rect2(pos.x - 0.8, pos.z - 0.8, 1.6, 1.6), "kind": "fire", "label": ""})
+
+
+static var _dot: GradientTexture2D
+
+## Soft round sprite for flames and smoke.
+static func _soft_dot() -> GradientTexture2D:
+	if _dot == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 1))
+		g.set_color(1, Color(1, 1, 1, 0))
+		_dot = GradientTexture2D.new()
+		_dot.gradient = g
+		_dot.fill = GradientTexture2D.FILL_RADIAL
+		_dot.fill_from = Vector2(0.5, 0.5)
+		_dot.fill_to = Vector2(0.5, 0.0)
+		_dot.width = 64
+		_dot.height = 64
+	return _dot
+
+
+## A townsperson frozen where they fell, under a crust of frost and drifted snow.
+## Poses: 0 face down, 1 curled on the side, 2 sitting slumped, 3 half buried.
+func _frozen_body(parent: Node, pos: Vector3, yaw: float, pose: int, r: RandomNumberGenerator) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.rotation.y = yaw
+	parent.add_child(root)
+	var frost := Color(0.72, 0.78, 0.86)
+	var coat_colors := [Color(0.5, 0.14, 0.1), Color(0.16, 0.3, 0.42), Color(0.2, 0.2, 0.18), Color(0.58, 0.44, 0.12), Color(0.18, 0.34, 0.24)]
+	var coat := Mats.flat((coat_colors[r.randi() % coat_colors.size()] as Color).lerp(frost, 0.4), 0.55)
+	var pants := Mats.flat(Color(0.12, 0.13, 0.16).lerp(frost, 0.35), 0.6)
+	var skin := Mats.flat(Color(0.6, 0.66, 0.74), 0.35)
+	var hair := Mats.flat(Color(0.2, 0.17, 0.14).lerp(frost, 0.5), 0.6)
+	var snow := Mats.snow()
+	var parts := []
+	match pose:
+		0:  # face down, one arm reaching forward
+			parts = [
+				[_cap(0.18, 0.7), coat, Vector3(0, 0.16, 0), Vector3(90, 0, 0)],
+				[_cap(0.07, 0.85), pants, Vector3(-0.1, 0.1, 0.75), Vector3(90, 0, 4)],
+				[_cap(0.07, 0.85), pants, Vector3(0.12, 0.1, 0.72), Vector3(90, 0, -8)],
+				[_sph(0.11), hair, Vector3(0, 0.14, -0.5), Vector3.ZERO],
+				[_cap(0.055, 0.6), coat, Vector3(-0.3, 0.08, -0.65), Vector3(90, 20, 0)],
+				[_cap(0.055, 0.55), coat, Vector3(0.28, 0.08, -0.1), Vector3(90, -30, 0)],
+			]
+		1:  # curled on the side
+			parts = [
+				[_cap(0.18, 0.65), coat, Vector3(0, 0.2, 0), Vector3(0, 0, 90)],
+				[_cap(0.07, 0.5), pants, Vector3(0.35, 0.12, -0.25), Vector3(0, 50, 90)],
+				[_cap(0.07, 0.5), pants, Vector3(0.45, 0.25, -0.15), Vector3(0, 60, 90)],
+				[_sph(0.11), skin, Vector3(-0.45, 0.2, -0.12), Vector3.ZERO],
+				[_sph(0.115), hair, Vector3(-0.47, 0.23, -0.05), Vector3.ZERO],
+				[_cap(0.055, 0.45), coat, Vector3(-0.15, 0.3, -0.2), Vector3(0, -40, 90)],
+			]
+		2:  # sitting slumped, head on chest
+			parts = [
+				[_cap(0.18, 0.62), coat, Vector3(0, 0.42, 0.05), Vector3(-20, 0, 0)],
+				[_cap(0.07, 0.8), pants, Vector3(-0.1, 0.1, -0.35), Vector3(90, 0, 0)],
+				[_cap(0.07, 0.8), pants, Vector3(0.12, 0.1, -0.38), Vector3(90, 8, 0)],
+				[_sph(0.11), skin, Vector3(0, 0.74, -0.06), Vector3.ZERO],
+				[_sph(0.115), hair, Vector3(0, 0.79, 0.0), Vector3.ZERO],
+				[_cap(0.055, 0.5), coat, Vector3(-0.24, 0.35, -0.08), Vector3(-30, 0, 10)],
+				[_cap(0.055, 0.5), coat, Vector3(0.24, 0.35, -0.08), Vector3(-30, 0, -10)],
+			]
+		_:  # half buried: shoulder, head and one arm out of a drift
+			parts = [
+				[_cap(0.17, 0.5), coat, Vector3(0, 0.12, 0), Vector3(90, 0, 20)],
+				[_sph(0.11), hair, Vector3(0.05, 0.16, -0.38), Vector3.ZERO],
+				[_cap(0.055, 0.6), coat, Vector3(0.35, 0.18, -0.35), Vector3(60, -35, 0)],
+			]
+	for prt in parts:
+		var mi := MeshInstance3D.new()
+		mi.mesh = prt[0]
+		mi.material_override = prt[1]
+		mi.position = prt[2]
+		mi.rotation_degrees = prt[3]
+		mi.visibility_range_end = 60.0
+		root.add_child(mi)
+	# Drifted snow over part of the body.
+	var drift := MeshInstance3D.new()
+	var dm := SphereMesh.new()
+	dm.radius = 1.0
+	dm.height = 2.0
+	drift.mesh = dm
+	drift.material_override = snow
+	drift.scale = Vector3(0.6, 0.18 if pose != 3 else 0.32, 0.8)
+	drift.position = Vector3(r.randf_range(-0.2, 0.2), 0.0, 0.5 if pose == 0 else 0.0)
+	root.add_child(drift)
+	map_features.append({"rect": Rect2(pos.x - 0.5, pos.z - 0.5, 1.0, 1.0), "kind": "body", "label": ""})
+
+
+func _cap(radius: float, h: float) -> CapsuleMesh:
+	var m := CapsuleMesh.new()
+	m.radius = radius
+	m.height = h
+	m.radial_segments = 10
+	m.rings = 3
+	return m
+
+
+func _sph(radius: float) -> SphereMesh:
+	var m := SphereMesh.new()
+	m.radius = radius
+	m.height = radius * 2.0
+	m.radial_segments = 12
+	m.rings = 6
+	return m

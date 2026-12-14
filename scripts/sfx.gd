@@ -6,6 +6,9 @@ static var _cache := {}
 
 
 static func get_stream(sound: String) -> AudioStream:
+	# "shriek" means any of the recorded shrieks.
+	if sound == "shriek":
+		sound = "shriek_%d" % (randi() % 4 + 1)
 	if not _cache.has(sound):
 		_cache[sound] = load("res://audio/%s.wav" % sound)
 	return _cache[sound]

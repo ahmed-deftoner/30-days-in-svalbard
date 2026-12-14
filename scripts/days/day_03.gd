@@ -1,7 +1,7 @@
 extends DayBase
 ## Day 3 - The Diner: cross an overrun Front Street to the diner, board its three
 ## front windows, then keep the group silent while the pack walks past.
-## Optional: bring Pete and June (hiding nearby) along.
+## Optional: bring Per and Sunniva (hiding nearby) along.
 
 const HOLD_TIME := 180.0          # seconds the pack takes to pass
 const BOARD_TIME := 3.0           # hold E per window
@@ -21,7 +21,7 @@ var dw := 0.0
 var ft := 1.5
 var windows: Array = []           # {wz, it, inner, outer, face, planks, last}
 var boarded := 0
-var marta: Survivor
+var marit: Survivor
 var ruiz: Survivor
 var hidden_folk: Array = []       # {name, pos, s, it, mark, rescued, inside, spot}
 var calmers := {}                 # Survivor -> Interactable
@@ -50,17 +50,17 @@ var _rng := RandomNumberGenerator.new()
 func _init() -> void:
 	day_number = 3
 	day_title = "THE DINER"
-	subtitle = "They aren't hunting one at a time anymore."
+	subtitle = "8 February. They aren't hunting one at a time anymore."
 	briefing = """The pack stopped hiding tonight. Front Street is theirs: shrieks between the houses, shapes running in the dark, doors hanging open.
 
-Marta and Ruiz are holed up in the diner. Thick walls, one door, three big front windows. Get there.
+Marit and Ruiz are holed up in the diner. Thick walls, one door, three big front windows. Get there.
 
 YOUR TASK
 •  Reach the DINER on Front Street (circled on the map).
 •  Board up its 3 front windows. Hammering is loud. Be quick.
 •  Keep everyone silent while the pack walks past.
 
-Optional: two neighbours never made it home. Pete is crouched by a truck on Front Street, June is on a porch behind the diner (! on the map). E brings them along.
+Optional: two neighbours never made it home. Per is crouched by a truck on Front Street, Sunniva is on a porch behind the diner (! on the map). E brings them along.
 
 Inside, every sound counts. Stay still, keep the torch off near the windows, and calm anyone who starts to break (E).
 
@@ -78,8 +78,8 @@ func setup_day() -> void:
 	GameState.ensure_defaults(day_number)
 	_rng.seed = 303
 	diner = town.landmarks["DINER"]
-	var sheriff: Dictionary = town.landmarks["SHERIFF"]
-	player_start = (sheriff["door"] as Vector3) + Vector3(0, 0.1, 0)
+	var police: Dictionary = town.landmarks["POLICE"]
+	player_start = (police["door"] as Vector3) + Vector3(0, 0.1, 0)
 	player_yaw = 0.0
 	droot = town.make_enterable(diner)
 	dd = diner["d"]
@@ -94,7 +94,7 @@ func setup_day() -> void:
 
 
 func after_setup() -> void:
-	marta = _spawn_holder("Marta", Vector3(-2.9, ft + 0.05, -(dw / 2.0 - 1.7)), 1)
+	marit = _spawn_holder("Marit", Vector3(-2.9, ft + 0.05, -(dw / 2.0 - 1.7)), 1)
 	ruiz = _spawn_holder("Ruiz", Vector3(-2.9, ft + 0.05, dw / 2.0 - 1.7), 0)
 	for f in hidden_folk:
 		var s := spawn_survivor(f["name"], f["pos"], f["outfit"])
@@ -310,10 +310,10 @@ func _dress_town() -> void:
 		add_child(dc)
 
 
-## Pete by the truck up Front Street; June on the porch of the nearest house.
+## Per by the truck up Front Street; Sunniva on the porch of the nearest house.
 func _plan_hidden_folk() -> void:
 	var dpos: Vector3 = diner["pos"]
-	var pete := Vector3(6.1, 0.05, 51.0)
+	var per := Vector3(6.1, 0.05, 51.0)
 	var house: Dictionary = {}
 	var best := INF
 	for b in town.buildings:
@@ -323,9 +323,9 @@ func _plan_hidden_folk() -> void:
 		if d < best:
 			best = d
 			house = b
-	var june := (house["porch"] as Vector3) + Vector3(0, 0.08, 0) if not house.is_empty() else Vector3(-5.0, 0.05, 6.0)
+	var sunniva := (house["porch"] as Vector3) + Vector3(0, 0.08, 0) if not house.is_empty() else Vector3(-5.0, 0.05, 6.0)
 	var spots := [Vector3(3.2, ft + 0.05, -2.6), Vector3(3.2, ft + 0.05, 1.2)]
-	var data := [["Pete", pete, 2], ["June", june, 3]]
+	var data := [["Per", per, 2], ["Sunniva", sunniva, 3]]
 	for i in data.size():
 		var mark := {"pos": Vector2(data[i][1].x, data[i][1].z), "radius": 4.0, "label": "!"}
 		map_marks.append(mark)
@@ -531,7 +531,7 @@ func _enter_diner() -> void:
 	for f in hidden_folk:
 		if not f["rescued"] and f["s"] != null and not f["s"].dead:
 			map_marks.append(f["mark"])
-	hint("Marta: \"Hammer's on the counter. Do the windows, and do them fast.\"", 5.0)
+	hint("Marit: \"Hammer's on the counter. Do the windows, and do them fast.\"", 5.0)
 	_update_objective()
 
 
@@ -555,7 +555,7 @@ func _on_window_boarded(it: Interactable, w: Dictionary) -> void:
 	boarded += 1
 	if boarded < windows.size():
 		if boarded == windows.size() - 1 and _pending_rescues() > 0:
-			hint("One left. Once it's up, Marta bars the door. Nobody else gets in.", 5.0)
+			hint("One left. Once it's up, Marit bars the door. Nobody else gets in.", 5.0)
 		else:
 			hint("Window %d of %d." % [boarded, windows.size()], 2.5)
 		_update_objective()
@@ -604,7 +604,7 @@ func _start_hold() -> void:
 	for s in _inside_survivors():
 		_add_calmer(s)
 	hud.set_meter("GROUP NOISE", 0.0)
-	hint("Marta bars the door. They're coming. Stay still, torch off, keep them calm (E).", 6.0)
+	hint("Marit bars the door. They're coming. Stay still, torch off, keep them calm (E).", 6.0)
 	_update_objective()
 
 
@@ -771,9 +771,9 @@ func _finish() -> void:
 	for s in _inside_survivors():
 		names.append((s as Survivor).survivor_name)
 	var count := names.size()
-	for n in ["Ana", "Henley"]:
+	for n in ["Ingrid", "Henrik"]:
 		if not names.has(n):
 			names.append(n)
 	GameState.survivors.assign(names)
 	GameState.flags["diner_survivors"] = count
-	complete_day("The pack moves on. %d made it through in the diner; Ana and Henley turn up an hour later." % count)
+	complete_day("The pack moves on. %d made it through in the diner; Ingrid and Henrik turn up an hour later." % count)

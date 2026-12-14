@@ -92,16 +92,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		if dead or frozen or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			return
 		var mm := event as InputEventMouseMotion
-		rotate_y(-mm.relative.x * MOUSE_SENS)
-		head.rotate_x(-mm.relative.y * MOUSE_SENS)
+		var sens: float = MOUSE_SENS * float(GameState.settings.get("mouse_sensitivity", 1.0))
+		rotate_y(-mm.relative.x * sens)
+		head.rotate_x(-mm.relative.y * sens)
 		head.rotation.x = clampf(head.rotation.x, deg_to_rad(-85.0), deg_to_rad(85.0))
-	elif event is InputEventMouseButton and event.is_pressed():
+	elif event is InputEventMouseButton and event.is_pressed() and not get_tree().paused:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	elif event.is_action_pressed("pause"):
-		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		else:
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif event.is_action_pressed("command") and not dead and not frozen:
 		_command_group()
 	elif event.is_action_pressed("flashlight") and not dead:

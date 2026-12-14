@@ -1,6 +1,6 @@
 extends DayBase
 ## Day 2 - The Stranger: arrest the drifter at the gas pumps and walk him back
-## to a cell in the sheriff's office while he calls out to the dark.
+## to a cell in the police station while he calls out to the dark.
 
 enum Phase { TO_GAS, ARREST, ESCORT, LOCKING, DONE }
 
@@ -14,16 +14,16 @@ const ALONE_FAIL := 12.0
 const CALLS := [
 	"The Stranger:  \"Over here! Two of us, out in the open!\"",
 	"The Stranger:  (a wet, rattling laugh that rolls down the empty street)",
-	"The Stranger:  \"Sheriff's walking me home! Come say goodnight!\"",
+	"The Stranger:  \"Officer's walking me home! Come say goodnight!\"",
 	"The Stranger:  \"Smell that? Warm blood, going slow!\"",
 ]
-const LINE_ARREST := "The Stranger:  \"No need for the irons, Sheriff. I'm only waiting. Same as you.\""
-const LINE_FINAL := "The Stranger:  \"Lock it tight. Won't matter. This town stopped being yours when the sun went down.\""
-const LINE_MARTA := "Marta:  \"Bolting it now. And Sheriff - don't you bring him past my window.\""
+const LINE_ARREST := "The Stranger:  \"No need for the irons, Officer. I'm only waiting. Same as you.\""
+const LINE_FINAL := "The Stranger:  \"Lock it tight. Won't matter. This town stopped being yours the night the storm came in.\""
+const LINE_MARTA := "Marit:  \"Bolting it now. And Officer - don't you bring him past my window.\""
 
 var phase: Phase = Phase.TO_GAS
 var stranger: Day02Stranger
-var sheriff: Dictionary
+var police: Dictionary
 var arrest_it: Interactable
 var shut_it: Interactable
 var cell_it: Interactable
@@ -43,15 +43,15 @@ var _rng := RandomNumberGenerator.new()
 func _init() -> void:
 	day_number = 2
 	day_title = "THE STRANGER"
-	subtitle = "The second night. The sun is still gone."
-	briefing = """The radio crackles just after six. Old Henley, whispering: there's a man at the gas station. Sitting against a pump in the cold like he's waiting for a bus. Nobody in town knows him.
+	subtitle = "7 February. The storm hasn't lifted. Nothing flies in or out."
+	briefing = """The radio crackles just after six. Old Henrik, whispering: there's a man at the gas station. Sitting against a pump in the cold like he's waiting for a bus. Nobody in town knows him.
 
 Whoever cut our power and our phones had help. I'd bet my badge it was him.
 
 YOUR TASK
 •  Go to the GAS station and arrest him.
-•  Walk him back to the SHERIFF's office and lock him in the cell.
-•  Optional: tell Marta at the DINER to lock up (!).
+•  Walk him back to the police station and lock him in the cell.
+•  Optional: tell Marit at the DINER to lock up (!).
 
 He'll call out to them on the way. When he draws a breath, get close and press E to shut him up. Don't leave him: if you get more than ten metres away he stops, and if he's left alone long enough he'll slip the cuffs.
 
@@ -66,8 +66,8 @@ WASD move  ·  Shift sprint  ·  Ctrl/C crouch  ·  F torch  ·  E use  ·  M ma
 func setup_day() -> void:
 	GameState.ensure_defaults(day_number)
 	_rng.seed = 202
-	sheriff = town.landmarks["SHERIFF"]
-	var door: Vector3 = sheriff["door"]
+	police = town.landmarks["POLICE"]
+	var door: Vector3 = police["door"]
 	player_start = door + Vector3(0, 0.1, 0)
 	var gas: Dictionary = town.landmarks["GAS"]
 	var to_gas: Vector3 = (gas["pos"] as Vector3) - door
@@ -78,7 +78,7 @@ func setup_day() -> void:
 	# The Stranger, sitting with his back to the west pump, facing up the street.
 	var pumps: Vector3 = gas["pumps"]
 	stranger = Day02Stranger.new()
-	stranger.building = sheriff
+	stranger.building = police
 	stranger.position = pumps + Vector3(-1.5, 0.05, 0.62)
 	stranger.rotation.y = PI
 	stranger.follow_distance = 1.8
@@ -93,9 +93,9 @@ func setup_day() -> void:
 	# A dying tube light over the pumps so you can see him.
 	add_light(pumps + Vector3(0, 4.2, 0), Color(0.75, 0.85, 1.0), 0.9, 9.0, true)
 
-	# Optional: Marta at the diner.
+	# Optional: Marit at the diner.
 	var diner: Dictionary = town.landmarks["DINER"]
-	marta_it = add_interactable((diner["porch"] as Vector3) + Vector3(0, 0.9, 0), "E  -  knock: tell Marta to lock up", 2.0)
+	marta_it = add_interactable((diner["porch"] as Vector3) + Vector3(0, 0.9, 0), "E  -  knock: tell Marit to lock up", 2.0)
 	marta_it.interacted.connect(_on_marta)
 
 	map_marks.append({"pos": Vector2(pumps.x, pumps.z), "radius": 8.0, "label": "?"})
@@ -105,21 +105,21 @@ func setup_day() -> void:
 
 func after_setup() -> void:
 	stranger.player = player
-	objective("Go to the GAS station. Henley saw a stranger at the pumps")
+	objective("Go to the GAS station. Henrik saw a stranger at the pumps")
 
 
 func on_day_started() -> void:
-	hint("Henley (radio):  \"He's just sitting there, Sheriff. Grinning at nothing.\"", 6.0)
+	hint("Henrik (radio):  \"He's just sitting there, Officer. Grinning at nothing.\"", 6.0)
 
 
 # ------------------------------------------------------------------ office
 
 func _build_office() -> void:
-	var root := town.make_enterable(sheriff)
-	var d: float = sheriff["d"]
-	var w: float = sheriff["w"]
-	var h: float = sheriff["h"]
-	var fy: float = sheriff["floor_top"]
+	var root := town.make_enterable(police)
+	var d: float = police["d"]
+	var w: float = police["w"]
+	var h: float = police["h"]
+	var fy: float = police["floor_top"]
 	var wood := Mats.flat(Color(0.26, 0.17, 0.1), 0.8)
 	var dark := Mats.flat(Color(0.1, 0.08, 0.06), 0.85)
 	var iron := Mats.flat(Color(0.18, 0.18, 0.19), 0.45, 0.7)
@@ -285,9 +285,9 @@ func _on_arrest(_src: Interactable) -> void:
 	stranger.rotation.y = 0.0
 	call_t = _rng.randf_range(CALL_MIN, CALL_MAX)
 	hint(LINE_ARREST, 5.0)
-	objective("Walk him back to the SHERIFF's office. Stay close to him")
+	objective("Walk him back to the police station. Stay close to him")
 	# Swap the gas mark for the office.
-	var door: Vector3 = sheriff["door"]
+	var door: Vector3 = police["door"]
 	map_marks[0] = {"pos": Vector2(door.x, door.z), "radius": 6.0, "label": "?"}
 
 
@@ -301,7 +301,7 @@ func _on_shut_up(_src: Interactable) -> void:
 
 
 func _on_marta(_src: Interactable) -> void:
-	GameState.flags["marta_warned"] = true
+	GameState.flags["marit_warned"] = true
 	marta_it.enabled = false
 	marta_it.queue_free()
 	hint(LINE_MARTA, 5.0)

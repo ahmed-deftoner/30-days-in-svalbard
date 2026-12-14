@@ -1,11 +1,23 @@
-# 30 Days of Night — Days 1-5
+# Ghouls of Svalbard — Days 1-5
+
+Survival horror set in Svartbyen, a fictional coal town on Svalbard, during the polar night.
+Thirty days until the sun reaches the old hospital steps.
 
 Greybox prototype to answer one question: is hiding from a vampire in the dark fun?
 Everything is built in code (no art assets yet), so layout and tuning are fast to change.
 
+## Deploying to testers
+
+See `DEPLOY.md`: private itch.io page, cloud saves with Supabase, and `.\deploy.ps1 -Version x.y.z` for every update.
+
 ## Run
 
-Open the project in Godot 4.8 and press **F5**. The game starts at Day 1; finishing a day
+Open the project in Godot 4.8 and press **F5**. The game opens on the home screen
+(Continue / New game / Select day / Settings / Quit). New game plays the narrated
+intro, then Day 1. Progress saves automatically at the start of each day. Esc in game
+opens the pause menu.
+
+The game starts at Day 1; finishing a day
 and pressing ENTER goes to the next. In debug runs, **F1-F5** jump straight to any day
 (with default survivors/flags so it is playable on its own).
 
@@ -47,6 +59,8 @@ not exact spots.
 
 | File | What it does |
 | --- | --- |
+| `scripts/title_screen.gd`, `scripts/intro.gd` | Home screen and the narrated opening |
+| `scripts/aurora.gd`, `scripts/fire_light.gd` | Northern lights; fire light |
 | `scripts/town.gd` | Builds the shared town; landmarks; `make_enterable()` turns a house into an interior |
 | `scripts/day_base.gd` | Frame every day extends: briefing, map, vampires, win/fail, next day |
 | `scripts/days/day_0N.gd` | One script per day (plus `day0N_*.gd` helpers) |
@@ -92,3 +106,16 @@ shrieks when it starts hunting, and calls others within 30 m to join.
 - Battery drain: `0.4` per second in `player.gd`
 - Number and position of vampires: `VAMPIRE_SPAWNS` in `main.gd`
 - Close-range sense and pack radius: `PROXIMITY`, `PACK_RADIUS` in `vampire.gd`
+
+## Set dressing
+
+Every time a day loads, `Town.scatter_dressing()` places a random number of blood
+splatters, small fires (burning drums and debris) and frozen bodies, avoiding objectives
+and the start. Ranges per day are `dressing_blood`, `dressing_fires`, `dressing_corpses`
+in `day_base.gd` (a day can override them). About one night in three has northern lights.
+
+## Audio
+
+Vampire shrieks and growls (`shriek_1-4`, `growl_1-4`, `snarl`, `snarl_2`) are cut from
+the two recordings supplied for the game. Clicks, footsteps, hits, fire crackle and the
+day-specific sounds are synthesised placeholders.
