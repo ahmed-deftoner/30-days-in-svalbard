@@ -343,13 +343,26 @@ func _rebuild_main_menu() -> void:
 func _rebuild_days_menu() -> void:
 	for c in _days_menu.get_children():
 		c.queue_free()
-	var titles := ["Last Light", "The Stranger", "The Diner", "Boarded Up", "Hush", "Cold", "Dead Air", "Bitten", "Bait", "Pharmacy"]
-	for i in GameState.LAST_DAY:
-		var n := i + 1
-		var open := GameState.is_day_unlocked(n)
-		var b := _button("Day %d  -  %s" % [n, titles[i]] if open else "Day %d  -  locked" % n, func(): GameState.start_fresh(n))
-		b.disabled = not open and not OS.is_debug_build()
-		_days_menu.add_child(b)
+	var titles := ["Last Light", "The Stranger", "The Diner", "Boarded Up", "Hush", "Cold", "Dead Air", "Bitten", "Bait", "Pharmacy", "The Last Dog", "The Long Night", "Lost Children", "Smoke", "The Elder"]
+	# Columns of 10 so 30 days still fit on a 1080p screen.
+	var grid := GridContainer.new()
+	grid.columns = ceili(GameState.LAST_DAY / 10.0)
+	grid.add_theme_constant_override("h_separation", 24)
+	grid.add_theme_constant_override("v_separation", 2)
+	_days_menu.add_child(grid)
+	var rows := mini(10, GameState.LAST_DAY)
+	# Fill column by column: day 1-10 in the first, 11-20 in the second...
+	for row in rows:
+		for col in grid.columns:
+			var n := col * 10 + row + 1
+			if n > GameState.LAST_DAY:
+				grid.add_child(Control.new())
+				continue
+			var open := GameState.is_day_unlocked(n)
+			var label: String = "Day %d  -  %s" % [n, titles[n - 1] if n - 1 < titles.size() else "?"] if open else "Day %d  -  locked" % n
+			var b := _button(label, func(): GameState.start_fresh(n))
+			b.disabled = not open and not OS.is_debug_build()
+			grid.add_child(b)
 	_days_menu.add_child(_button("Back", func(): _show(_main_menu)))
 
 

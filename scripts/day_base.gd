@@ -202,6 +202,7 @@ func _ready() -> void:
 	town = Town.new()
 	add_child(town)
 	town.build()
+	if GameState.flags.get("east_lane_burned", false): Burned.apply(town)
 	setup_day()
 	_place_spray()
 	_scatter_dressing()
@@ -366,12 +367,16 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	# Debug (or "Unlock all days" in Settings): F1-F10 jump straight to a day.
+	# Debug (or "Unlock all days" in Settings): F1-F10 jump to days 1-10,
+	# Shift+F1-F10 to days 11-20.
 	var jumps := OS.is_debug_build() or bool(GameState.settings.get("unlock_all", false))
 	if jumps and event is InputEventKey and event.pressed and not event.echo:
-		var k := (event as InputEventKey).keycode
+		var ke := event as InputEventKey
+		var k := ke.keycode
 		if k >= KEY_F1 and k <= KEY_F10:
-			GameState.start_fresh(k - KEY_F1 + 1)
+			var n := k - KEY_F1 + 1 + (10 if ke.shift_pressed else 0)
+			if n <= GameState.LAST_DAY:
+				GameState.start_fresh(n)
 
 
 func _setup_input() -> void:

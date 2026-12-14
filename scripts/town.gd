@@ -1132,9 +1132,10 @@ func _fire(parent: Node, pos: Vector3, r: RandomNumberGenerator) -> void:
 	pm.scale_min = 0.6
 	pm.scale_max = 1.2
 	var grad := Gradient.new()
-	grad.set_color(0, Color(0.9, 0.6, 0.25, 0.9))
-	grad.add_point(0.35, Color(0.85, 0.3, 0.06, 0.7))
-	grad.set_color(1, Color(0.4, 0.06, 0.02, 0.0))
+	# Set all stops explicitly: add_point() then set_color(1) would recolour
+	# the middle stop and leave the default white end (flames blew out white).
+	grad.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+	grad.colors = PackedColorArray([Color(0.9, 0.6, 0.25, 0.9), Color(0.85, 0.3, 0.06, 0.7), Color(0.4, 0.06, 0.02, 0.0)])
 	var gt := GradientTexture1D.new()
 	gt.gradient = grad
 	pm.color_ramp = gt

@@ -3,7 +3,7 @@ extends Node
 ## A day can be started on its own (F1-F5 in debug builds); each day should then
 ## call ensure_defaults() so it has sensible state to read.
 
-const LAST_DAY := 10
+const LAST_DAY := 15
 
 var day := 1
 ## Names of survivors who are alive and with the group.
@@ -25,7 +25,7 @@ var unlocked := 1
 ## stored in settings.json on this PC only; the save and `unlocked` stay as is.
 var settings := {"mouse_sensitivity": 1.0, "volume": 0.8, "fullscreen": true, "unlock_all": false}
 
-const VERSION := "0.3.0"
+const VERSION := "0.4.0"
 const SAVE_PATH := "user://save.json"           # offline / guest save
 const SETTINGS_PATH := "user://settings.json"
 const TITLE_SCENE := "res://scenes/title.tscn"
@@ -189,6 +189,33 @@ func ensure_defaults(for_day: int) -> void:
 		survivors.erase("Ingrid")
 	if for_day >= 10 and not flags.has("school_reached"):
 		flags["school_reached"] = true
+	# Days 11-15.
+	if for_day >= 11 and not flags.has("pharmacy_raided"):
+		flags["pharmacy_raided"] = true
+		flags["antibiotics"] = true
+		flags["bandages"] = true
+	if for_day >= 12 and not flags.has("has_dog"):
+		flags["has_dog"] = true
+		flags["dog_name"] = DOG_NAME
+	if for_day >= 13 and not flags.has("long_night_survived"):
+		flags["long_night_survived"] = true
+	if for_day >= 14 and not flags.has("kids_found"):
+		flags["kids_found"] = true
+		for k in KIDS:
+			if not survivors.has(k):
+				survivors.append(k)
+	if for_day >= 15 and not flags.has("east_lane_burned"):
+		flags["east_lane_burned"] = true
+		flags["haugens_rescued"] = true
+		for h in HAUGENS:
+			if not survivors.has(h):
+				survivors.append(h)
+
+
+## Cast introduced in Days 11-15 (original names; see HANDOFF §9 / §15).
+const DOG_NAME := "Skygge"                 # the last sled dog (Day 11)
+const KIDS := ["Nora", "Sander"]           # the doc's Nell and Sam (Day 13)
+const HAUGENS := ["Tor Haugen", "Liv Haugen"]   # the doc's Kowalski family (Day 14)
 
 
 ## Supplies run down between days (Act II onward). DayBase.complete_day calls
@@ -197,6 +224,8 @@ func ensure_defaults(for_day: int) -> void:
 ## next day with 15 less health for each.
 func daily_upkeep() -> void:
 	var mouths := survivors.size() + 1
+	if flags.get("has_dog", false) and not flags.get("dog_dead", false):
+		mouths += 1    # the dog eats too
 	food = maxi(0, food - ceili(mouths / 3.0))
 	fuel = maxi(0, fuel - 1)
 	flags["hungry"] = food <= 0
