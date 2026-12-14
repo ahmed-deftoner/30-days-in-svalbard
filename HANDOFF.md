@@ -1,6 +1,6 @@
 # Ghouls of Svalbard: Handoff
 
-Everything needed to pick this project up later and build Days 6–30. Written 14 Dec 2026, after v0.1.0 (Days 1–5) shipped to itch.io.
+Everything needed to pick this project up later and build Days 11–30. Written 14 Dec 2026, after v0.1.0 (Days 1–5) shipped to itch.io; updated the same day when Days 6–10 were built (not yet deployed). See §13 for what Days 6–10 added.
 
 If you're starting a new chat with Claude, attach or point it at this file first, then say which day to build.
 
@@ -79,9 +79,9 @@ Everything is built **in code**: procedural meshes, shaders and audio wiring. Th
    [node name="Day06" type="Node3D"]
    script = ExtResource("1_day")
    ```
-3. **Unlock it.** In `scripts/game_state.gd`, raise `const LAST_DAY := 5` to the new last day. `goto_day` and `complete_day` won't go past `LAST_DAY`.
+3. **Unlock it.** In `scripts/game_state.gd`, raise `const LAST_DAY := 10` to the new last day. `goto_day` and `complete_day` won't go past `LAST_DAY`.
 4. **Defaults.** In `GameState.ensure_defaults(for_day)`, add whatever a player who jumps straight to this day must have (survivors, flags, food/fuel). This is what makes **Select day** and the F-key debug jumps work.
-5. **Debug keys.** `day_base.gd` maps F1–F5 to days 1–5 (`k <= KEY_F5`). Extend the range or add a debug day picker.
+5. **Debug keys.** `day_base.gd` maps F1–F10 to days 1–10 (`k <= KEY_F10`). F11/F12 are free; past Day 12 you'll need a debug day picker instead (Select day on the title screen also works once unlocked).
 6. **Title screen.** The "Select day" menu in `title_screen.gd` loops over `LAST_DAY`, with labels from a `titles` array. Add the new day's title to that array.
 7. **Test.** Play it in the editor (F6 on the scene). Test through **Continue** after finishing the previous day too, so you know the carry-over works.
 8. **Ship.** Run `.\deploy.ps1 -Version 0.2.0`, raising the version each time.
@@ -145,6 +145,19 @@ Everything is built **in code**: procedural meshes, shaders and audio wiring. Th
 Footsteps, survivors, hold-E actions and screams all do this. Custom actors (`day03_puppet`, `day05_searcher`) take part by having a `hear_noise(pos, radius)` method and joining the `vampires` group.
 
 **Prey:** the player and survivors are in the `prey` group and have `is_hidden()`, `get_visibility()`, `eye_position()` and `take_damage()`. Vampires target anything in `prey`.
+
+**Running and bear spray** (added 14 Dec 2026):
+- Sprint is 5.8 m/s, and a hunting vampire's top speed is 6.2 m/s. When a hunt starts, the vampire stands still for 0.4 s, then speeds up to full over about 3 s (`_hunt_t` in `vampire.gd`). That gives the player a short head start toward a house.
+- The first time the player is hunted each day, a hint says to run, hide under a house, or spray.
+- Bear spray:
+  - `GameState.spray` counts uses (max 6). It's saved and snapshotted like food and fuel.
+  - **X** or **right mouse** (G is taken by Day 6's "put down") fires a `SprayCloud` (`scripts/spray_cloud.gd`): an orange mist that drifts forward, spreads to a 2.6 m radius and lasts 3.6 s.
+  - Each vampire it touches gets `spray_hit(4.0)`: a 0.7 s recoil, then 4 s at 30% speed with no attacks. Spraying makes noise in a 6 m radius.
+- Cans (2 uses each):
+  - Day 1 places one in front of the start point.
+  - DayBase scatters `spray_refills` (default 0–2) on random house porches. Set it to `Vector2i(0, 0)` for indoor days, as Day 5 does.
+  - `ensure_defaults` gives 2 uses to anyone who jumps straight to Day 2 or later.
+- Custom actors in the `vampires` group opt in by having a `spray_hit(t)` method.
 
 **Survivors:** the `Order` enum is `FOLLOW`, `WAIT` and `HOLD`. Q toggles follow/wait; `HOLD` is scripted and ignores Q (set `hold_point`). A survivor's `panic` rises with `panic_rate` and is lowered with `calm()`. `_die()` removes them from `GameState.survivors` for good.
 
@@ -225,7 +238,7 @@ All sounds are in `audio/` as .wav. Play them by name with `Sfx.get_stream("name
 | Sounds | Source |
 |---|---|
 | `shriek_1–4` (alias `shriek` picks one), `growl_1–4`, `snarl`, `snarl_2` | Cut from Ahmed's own mp3s |
-| `fire_crackle`, `step_1–4`, `hit`, `clicks_1–2` | Shared |
+| `fire_crackle`, `step_1–4`, `hit`, `clicks_1–2`, `spray_hiss` (generated) | Shared |
 | `day01_generator`, `day02_laugh`, `day05_gasp/scrape/sniff` | Day-specific |
 
 To add a new sound, drop a .wav in `audio/`. The export preset's `include_filter="audio/*.wav"` ships it automatically.
@@ -396,3 +409,51 @@ butler only uploads what changed. Your sister's itch app updates by itself. Righ
    - Random blood, fires and frozen bodies.
    - A home screen and a narrated intro.
 5. **Release:** Supabase accounts with cloud saves, a Windows export, and `deploy.ps1` with butler. **v0.1.0** pushed to a private itch page for testing.
+
+---
+
+## 13. Days 6–10 (built 14 Dec 2026, not yet deployed)
+
+Built in parallel by four agents, then integrated. All ten days load headless with no script errors and every day's logic was driven by throwaway test scripts, but **none of Days 6–10 has been hand-played yet**: balance, visuals and audio mix are untuned.
+
+| Day | Title | Main / optional | New system |
+|---|---|---|---|
+| 6 | Cold | Hand-pump 2 jerrycans at GAS, carry them one at a time to the ATTIC HOUSE ladder before the warmth timer (270 s, +60 s on the first can) runs out. Optional: force the kiosk shutter for food | `Carry` |
+| 7 | Dead Air | Find battery, valve and antenna lead (one each in HARDWARE / POST OFFICE / POLICE, random spots), fit them at RADIO, hold E 9 s to broadcast. Only static answers. Optional: shotgun + 4 shells at POLICE | `ItemPool` |
+| 8 | Bitten | A survivor is turning; decide before midnight on the watch (5 real minutes): do it yourself / lock in the shed / pharmacy (cure if 25+ watch-min left, coin toss 15–25, turns under 15). Midnight in the attic = they turn and chase you out | `ChoiceMenu` |
+| 9 | Bait | Ada is tied in TOWN SQUARE screaming every 15–22 s (noise r=32). Reach the SCHOOL cellar doors. Optional: cut her loose (hold E 5 s) — two "frozen bodies" are vampires playing dead and spring | — |
+| 10 | Pharmacy | Start at ≤55 health, bleeding. Search PHARMACY back room, bandage (7 s, 3.5 s if Ada rescued; a hit reopens it), return to the attic. Optional: painkillers | `BloodTrail` |
+
+**Shared systems added (all in `scripts/`, API documented at the top of each file):**
+- `carry.gd` (`Carry`): one heavy item at a time; `place()`, `pick_up()`, `drop()` (G key), `take()`. Applies speed 0.65×, noise 1.6×, no sprint via the player hooks and restores them. `Carry.make_jerrycan()` prop.
+- `item_pool.gd` (`ItemPool`): seeded random picks from candidate positions, `pick()`, `pick_per_area()`, `rough_mark()` for fuzzy map circles.
+- `choice_menu.gd` (`ChoiceMenu`): `ChoiceMenu.open(parent, prompt, options)` then `await m.chosen` → `(index, id)`. 1–4 options, keys 1–4/mouse. No cancel; add a "not yet" option. Reads `GameHud._pause_menu` by name, so don't rename it.
+- `blood_trail.gd` (`BloodTrail`): child of the player; `start()`/`stop()`, decals, health drain, drives vampires along fresh drops with `hear_noise`. Signals `trail_found`, `bled_out`.
+- `player.gd` hooks: `speed_mult`, `noise_mult`, `stamina_regen_mult`, `can_sprint`.
+- `GameState.daily_upkeep()`: run by `DayBase.complete_day` for days ≥ 6. Food −ceil((survivors+1)/3), fuel −1, floors at 0; sets `hungry` / `cold`. DayBase starts the next day with −15 health for each, and applies painkillers (`stamina_regen_mult` 1.6) while `day <= flags.painkillers_until`.
+- Audio: `day07_static`, `day07_voice`, `day09_scream_1–3` (synthesised placeholders).
+
+**New flags and state:**
+
+| Flag / state | Set on | Meaning |
+|---|---|---|
+| `fuel_run`, fuel +2 | Day 6 | Fuel delivered |
+| `kiosk_food`, food +3 | Day 6 optional | Forced the kiosk |
+| `radio_static` | Day 7 | Broadcast sent; nobody answered |
+| `has_shotgun`, `shells` = 4 | Day 7 optional | Shotgun taken (doesn't fire yet; Day 22–23) |
+| `bitten_name` | Day 8 | Who was bitten (Ingrid → Henrik → Per → Sunniva → anyone but Ruiz) |
+| `bitten_choice` | Day 8 | `killed` / `shed` / `pharmacy_cured` / `pharmacy_turned` / `turned`. Removed from survivors unless cured |
+| `shed_vampire` | Day 8 (shed) | Pays off Day 23 (UV test) and Day 26 (leads the pack) |
+| `bitten_dead` | Day 8 | The pack killed them before/after the choice |
+| `school_reached`, food +4, fuel +2 | Day 9 | Boiler-room supplies |
+| `ada_rescued`, survivor `Ada` | Day 9 optional | Faster bandaging on Day 10 onward |
+| `pharmacy_raided`, `antibiotics`, `bandages`, `bandaged` | Day 10 | Medicine for Ruiz |
+| `painkillers_until` = 13 | Day 10 optional | Faster stamina regen through Day 13 |
+| `hungry`, `cold` | any day ≥ 6 end | Supplies ran out; −15 health next day each |
+
+`ensure_defaults()` covers days 6–10 (a direct jump to Day 9+ assumes Ingrid was locked in the shed).
+
+**Known design notes / to check in playtest:**
+- Vampires can't climb porch steps, so interiors made with `make_enterable` (radio shop, pharmacy) are safe once inside: the Day 7 broadcast and the Day 10 trail end at the door. Consider letting some in.
+- Day 8 uses fade-and-teleport between the attic, back yard and front door instead of walking survivors down through the house. The pharmacy cure window (~80 m each way) needs tuning.
+- Headless runs write the local save (`begin_day` saves); they also refresh the Supabase session if `session.json` exists. Back up `user://` before automated testing.

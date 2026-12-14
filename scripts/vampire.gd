@@ -35,6 +35,8 @@ var player: Player
 var target: Node3D
 var _feed_timer := 0.0
 var _stun := 0.0
+var _slow := 0.0          # bear spray: choking, slowed, can't attack
+var _hunt_t := 0.0        # seconds since this hunt started (head start ramp)
 var _rng := RandomNumberGenerator.new()
 var _lost_timer := 0.0
 var _search_timer := 0.0
@@ -402,6 +404,16 @@ func stun(t: float) -> void:
 	_stun = maxf(_stun, t)
 
 
+## Caught in a bear-spray cloud: a short recoil, then t seconds choking and slowed.
+func spray_hit(t: float) -> void:
+	var fresh := _slow <= 0.0
+	_slow = maxf(_slow, t)
+	stun(0.7)
+	if fresh:
+		_say(["snarl", "snarl_2", "growl_1", "growl_3"], 2.0)
+		_voice_timer = 2.0
+
+
 func _physics_process(delta: float) -> void:
 	if player == null or not is_instance_valid(player):
 		return
@@ -410,6 +422,8 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector3.ZERO
 		return
 	_attack_cd -= delta
+	_slow = maxf(0.0, _slow - delta)
+	_hunt_t += delta
 	_update_senses(delta)
 
 	var speed := 0.0
@@ -443,7 +457,9 @@ func _physics_process(delta: float) -> void:
 				if _search_timer <= 0.0:
 					_set_state(State.PATROL)
 		State.HUNT:
-			speed = HUNT_SPEED
+			# Head start: the shriek roots it for a moment, then it builds up to full
+			# speed, so a sprinting player stays ahead for about 3 seconds.
+			speed = HUNT_SPEED * clampf(remap(_hunt_t, 0.4, 3.2, 0.55, 1.0), 0.0, 1.0) if _hunt_t > 0.4 else 0.0
 			if target == null or not is_instance_valid(target):
 				_set_state(State.SEARCH)
 			elif target.dead:
@@ -464,13 +480,15 @@ func _physics_process(delta: float) -> void:
 				var dist := global_position.distance_to(target.global_position)
 				if dist < 3.0:
 					_face(target.global_position, delta)
-				if dist < ATTACK_RANGE and _attack_cd <= 0.0:
+				if dist < ATTACK_RANGE and _attack_cd <= 0.0 and _slow <= 0.0:
 					_attack_cd = 1.2
 					_attack_anim = 1.0
 					target.take_damage(ATTACK_DAMAGE)
 				if _lost_timer > 5.0:
 					_set_state(State.SEARCH)
 
+	if _slow > 0.0:
+		speed *= 0.3
 	_move(speed, delta)
 
 
@@ -613,6 +631,7 @@ func _set_state(s: State, loud := true) -> void:
 			agent.target_position = last_known
 		State.HUNT:
 			awareness = 1.0
+			_hunt_t = 0.0
 			_repath_timer = 0.0
 			_lost_timer = 0.0
 			_face_instantly(last_known)

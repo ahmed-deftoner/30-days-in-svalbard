@@ -256,6 +256,8 @@ func on_spotted() -> void:
 func update_status(health: float, stamina: float, battery: float, torch_on: bool, awareness: float, hidden: bool) -> void:
 	var torch := "ON" if torch_on else "OFF"
 	_status.text = "HEALTH   %s\nSTAMINA  %s\nTORCH    %d%%  %s" % [_bar(health), _bar(stamina), int(battery), torch]
+	if GameState.spray > 0 or GameState.flags.has("spray_found"):
+		_status.text += "\nSPRAY    %d  [X]" % GameState.spray
 	_danger = awareness
 	if hidden:
 		_threat.text = "HIDDEN"

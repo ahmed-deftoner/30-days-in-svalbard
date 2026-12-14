@@ -89,6 +89,7 @@ var _sfx: AudioStreamPlayer
 func _init() -> void:
 	day_number = 5
 	day_title = "HUSH"
+	spray_refills = Vector2i(0, 0)
 	subtitle = "10 February. Second Street. The attic. Not a sound."
 	use_snow = false
 	vampire_spawns = [Vector3(-41.5, 0, -16), Vector3(-41.0, 0, 58), Vector3(-50, 0, -19)]
@@ -104,7 +105,7 @@ Every sound carries down through the boards. Crouch to move. Hold V to hold your
 
 If it gets too loud, they will tear the hatch open.
 
-WASD move  ·  Ctrl/C crouch  ·  V hold breath  ·  E use / calm  ·  F torch  ·  M map"""
+WASD move  ·  Ctrl/C crouch  ·  V hold breath  ·  E use / calm  ·  F torch  ·  X spray  ·  M map"""
 
 
 # ------------------------------------------------------------------ setup

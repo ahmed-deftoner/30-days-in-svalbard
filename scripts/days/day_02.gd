@@ -55,7 +55,7 @@ YOUR TASK
 
 He'll call out to them on the way. When he draws a breath, get close and press E to shut him up. Don't leave him: if you get more than ten metres away he stops, and if he's left alone long enough he'll slip the cuffs.
 
-WASD move  ·  Shift sprint  ·  Ctrl/C crouch  ·  F torch  ·  E use  ·  M map"""
+WASD move  ·  Shift sprint  ·  Ctrl/C crouch  ·  F torch  ·  E use  ·  X spray  ·  M map"""
 	# Front Street dangerous but crossable; nothing within 25 m of the office.
 	vampire_spawns = [
 		Vector3(3, 0, 44), Vector3(-24, 0, 38), Vector3(25, 0, 30),

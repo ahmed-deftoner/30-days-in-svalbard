@@ -47,7 +47,7 @@ YOUR TASK
 
 Stop the group with Q and scout ahead alone. Q again and they come to you. If you crawl under a house, they crawl in with you.
 
-WASD move  ·  Ctrl/C crouch  ·  F torch  ·  Q wait/follow  ·  E use  ·  M map"""
+WASD move  ·  Ctrl/C crouch  ·  F torch  ·  Q wait/follow  ·  E use  ·  X spray  ·  M map"""
 	vampire_spawns = []
 
 

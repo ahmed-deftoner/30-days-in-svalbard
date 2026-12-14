@@ -30,6 +30,8 @@ var dressing_fires := Vector2i(0, 4)
 var dressing_corpses := Vector2i(0, 5)
 ## Chance of a clear night with northern lights.
 var aurora_chance := 0.35
+## Spare bear-spray cans left on random porches (min, max). 0 for indoor days.
+var spray_refills := Vector2i(0, 2)
 
 # --- Shared objects -----------------------------------------------------------
 var town: Town
@@ -164,6 +166,9 @@ func complete_day(summary: String) -> void:
 	if day_over:
 		return
 	day_over = true
+	if day_number >= 6:
+		GameState.daily_upkeep()
+		summary += "\nSupplies left: food %d  ·  fuel %d" % [GameState.food, GameState.fuel]
 	if day_number + 1 <= GameState.LAST_DAY:
 		GameState.save_progress(day_number + 1)
 	player.frozen = true
@@ -191,6 +196,7 @@ func _ready() -> void:
 	add_child(town)
 	town.build()
 	setup_day()
+	_place_spray()
 	_scatter_dressing()
 	town.bake_navmesh()
 
@@ -241,6 +247,64 @@ func _scatter_dressing() -> void:
 		add_child(a)
 
 
+## Day 1 hands you the first can; any day can leave spares on house porches.
+func _place_spray() -> void:
+	if day_number == 1:
+		var fwd := Vector3(0, 0, -1).rotated(Vector3.UP, player_yaw)
+		var side := Vector3(1, 0, 0).rotated(Vector3.UP, player_yaw)
+		_add_spray_pickup(Vector3(player_start.x, 0.0, player_start.z) + fwd * 3.0 + side * 1.2, 2, true)
+	var r := RandomNumberGenerator.new()
+	r.randomize()
+	var n := r.randi_range(spray_refills.x, spray_refills.y)
+	var porches: Array = []
+	for b in town.buildings:
+		if b.get("store", "") == "" and b.has("porch"):
+			porches.append(b["porch"])
+	porches.shuffle()
+	for i in mini(n, porches.size()):
+		_add_spray_pickup(porches[i] + Vector3(0, 0.25, 0), 2, false)
+
+
+func _add_spray_pickup(pos: Vector3, uses: int, first: bool) -> void:
+	var it := add_interactable(pos + Vector3(0, 0.35, 0), "E  -  take bear spray", 1.5)
+	var can := Node3D.new()
+	it.add_child(can)
+	var body := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.05
+	cyl.bottom_radius = 0.05
+	cyl.height = 0.24
+	body.mesh = cyl
+	body.material_override = Mats.glow(Color(0.85, 0.22, 0.08), 0.6)
+	can.add_child(body)
+	var cap := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.03
+	cm.bottom_radius = 0.04
+	cm.height = 0.06
+	cap.mesh = cm
+	cap.position.y = 0.15
+	cap.material_override = Mats.flat(Color(0.1, 0.1, 0.1))
+	can.add_child(cap)
+	it.spin_node = can
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.45, 0.25)
+	l.light_energy = 0.4
+	l.omni_range = 2.5
+	it.add_child(l)
+	it.interacted.connect(func(_s):
+		if GameState.spray >= GameState.SPRAY_MAX:
+			hint("You can't carry any more spray.", 2.5)
+			return
+		GameState.spray = mini(GameState.SPRAY_MAX, GameState.spray + uses)
+		GameState.flags["spray_found"] = true
+		it.queue_free()
+		if first:
+			hint("Bear spray. Press X (or right mouse) to spray a cloud ahead of you.\nVampires caught in it choke and slow down for a few seconds.", 7.0)
+		else:
+			hint("Bear spray  +%d" % uses, 2.5))
+
+
 func _on_briefing_closed() -> void:
 	get_tree().paused = false
 	hint("M opens the map.  Crouch under houses or trucks to hide.", 6.0)
@@ -289,7 +353,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Debug: F1-F5 jump straight to a day.
 	if OS.is_debug_build() and event is InputEventKey and event.pressed and not event.echo:
 		var k := (event as InputEventKey).keycode
-		if k >= KEY_F1 and k <= KEY_F5:
+		if k >= KEY_F1 and k <= KEY_F10:
 			GameState.start_fresh(k - KEY_F1 + 1)
 
 
@@ -309,6 +373,7 @@ func _setup_input() -> void:
 		"begin": [KEY_SPACE, KEY_ENTER],
 		"command": [KEY_Q],
 		"breath": [KEY_V],
+		"spray": [KEY_X],
 	}
 	for action in map:
 		if InputMap.has_action(action):
@@ -392,6 +457,13 @@ func _spawn_player() -> void:
 	player.damaged.connect(_on_player_damaged)
 	if use_snow:
 		player.add_child(_make_snow())
+	# Carry-over effects from earlier days.
+	if GameState.flags.get("hungry", false):
+		player.health -= 15.0
+	if GameState.flags.get("cold", false):
+		player.health -= 15.0
+	if day_number <= int(GameState.flags.get("painkillers_until", 0)):
+		player.stamina_regen_mult = 1.6
 
 
 func _on_player_died() -> void:
@@ -403,5 +475,11 @@ func _on_player_damaged() -> void:
 	hud.damage_flash()
 
 
+var _shown_run_hint := false
+
 func _on_vampire_hunt() -> void:
 	hud.on_spotted()
+	if not _shown_run_hint and not day_over and not player.is_hidden():
+		_shown_run_hint = true
+		var spray := "  or spray it (X)" if GameState.spray > 0 else ""
+		hint("RUN. Shift to sprint for the nearest house and crouch under it%s." % spray, 5.0)

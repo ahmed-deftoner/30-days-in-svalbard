@@ -29,6 +29,11 @@ var sprinting := false
 var dead := false
 var frozen := false          # set when the day ends
 var hide_zones := 0          # incremented by HideZone areas
+## Day hooks (Days 6+). Days set these; the defaults change nothing.
+var speed_mult := 1.0            # e.g. carrying a heavy jerrycan
+var noise_mult := 1.0            # scales every footstep noise radius
+var stamina_regen_mult := 1.0    # e.g. painkillers (Day 10)
+var can_sprint := true           # false while carrying something heavy
 
 var head: Node3D
 var camera: Camera3D
@@ -98,6 +103,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		head.rotation.x = clampf(head.rotation.x, deg_to_rad(-85.0), deg_to_rad(85.0))
 	elif event is InputEventMouseButton and event.is_pressed() and not get_tree().paused:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if event.is_action_pressed("spray") and not dead and not frozen and not get_tree().paused:
+		_use_spray()
 	elif event.is_action_pressed("command") and not dead and not frozen:
 		_command_group()
 	elif event.is_action_pressed("flashlight") and not dead:
@@ -131,7 +138,7 @@ func _physics_process(delta: float) -> void:
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var moving := input.length() > 0.1
 	var dir := (transform.basis * Vector3(input.x, 0.0, input.y)).normalized()
-	sprinting = Input.is_action_pressed("sprint") and moving and not crouching and stamina > 5.0
+	sprinting = can_sprint and Input.is_action_pressed("sprint") and moving and not crouching and stamina > 5.0
 	var speed := WALK_SPEED
 	if crouching:
 		speed = CROUCH_SPEED
@@ -139,6 +146,7 @@ func _physics_process(delta: float) -> void:
 		speed = SPRINT_SPEED
 	if absf(global_position.x) > 7.0:
 		speed *= DEEP_SNOW_FACTOR
+	speed *= speed_mult
 	var accel := 10.0 if is_on_floor() else 2.0
 	velocity.x = lerpf(velocity.x, dir.x * speed, clampf(accel * delta, 0.0, 1.0))
 	velocity.z = lerpf(velocity.z, dir.z * speed, clampf(accel * delta, 0.0, 1.0))
@@ -150,7 +158,7 @@ func _physics_process(delta: float) -> void:
 	if sprinting:
 		stamina = maxf(0.0, stamina - 22.0 * delta)
 	else:
-		stamina = minf(100.0, stamina + 12.0 * delta)
+		stamina = minf(100.0, stamina + 12.0 * stamina_regen_mult * delta)
 
 	# Battery.
 	if flashlight_on:
@@ -178,7 +186,7 @@ func _physics_process(delta: float) -> void:
 			_steps.stream = Sfx.pick(["step_1", "step_2", "step_3", "step_4"])
 			_steps.pitch_scale = randf_range(0.85, 1.15)
 			_steps.play()
-			get_tree().call_group("vampires", "hear_noise", global_position, radius)
+			get_tree().call_group("vampires", "hear_noise", global_position, radius * noise_mult)
 	else:
 		_noise_timer = 0.0
 
@@ -235,6 +243,24 @@ func _blocked_above() -> bool:
 	var to := global_position + Vector3.UP * (STAND_HEIGHT + 0.05)
 	var q := PhysicsRayQueryParameters3D.create(from, to, 1)
 	return not get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+
+var _spray_cd := 0.0
+
+func _use_spray() -> void:
+	if Time.get_ticks_msec() / 1000.0 < _spray_cd:
+		return
+	if GameState.spray <= 0:
+		get_tree().call_group("hud", "show_hint", "Out of bear spray.", 2.0)
+		return
+	_spray_cd = Time.get_ticks_msec() / 1000.0 + 1.0
+	GameState.spray -= 1
+	var fwd := -camera.global_transform.basis.z
+	var cloud := SprayCloud.new()
+	get_parent().add_child(cloud)
+	cloud.global_position = camera.global_position + fwd * 0.6 + Vector3.DOWN * 0.15
+	cloud.launch(fwd)
+	get_tree().call_group("vampires", "hear_noise", global_position, 6.0)
 
 
 func is_hidden() -> bool:

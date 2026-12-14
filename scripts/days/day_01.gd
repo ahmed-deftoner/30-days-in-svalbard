@@ -35,7 +35,7 @@ YOUR TASK
 
 They are fast, and they are everywhere. If one gets close it will know you're there. Keep your torch low, keep your steps quiet, and if you're seen, get under a house or a truck, crouch, and stay down.
 
-WASD move  ·  Shift sprint  ·  Ctrl/C crouch  ·  F torch  ·  E use  ·  M map"""
+WASD move  ·  Shift sprint  ·  Ctrl/C crouch  ·  F torch  ·  E use  ·  X spray  ·  M map"""
 
 
 func setup_day() -> void:

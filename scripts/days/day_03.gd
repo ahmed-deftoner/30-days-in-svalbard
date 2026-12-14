@@ -64,7 +64,7 @@ Optional: two neighbours never made it home. Per is crouched by a truck on Front
 
 Inside, every sound counts. Stay still, keep the torch off near the windows, and calm anyone who starts to break (E).
 
-WASD move  ·  Shift sprint  ·  Ctrl/C crouch  ·  F torch  ·  E use  ·  Q group  ·  M map"""
+WASD move  ·  Shift sprint  ·  Ctrl/C crouch  ·  F torch  ·  E use  ·  Q group  ·  X spray  ·  M map"""
 	# Patrols kept off the diner's doorstep; the scripted runners do the scaring.
 	vampire_spawns = [
 		Vector3(20, 0, 44), Vector3(-26, 0, 46), Vector3(-41, 0, 6), Vector3(40, 0, -12),

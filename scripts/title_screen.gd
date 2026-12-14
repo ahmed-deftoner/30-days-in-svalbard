@@ -278,6 +278,8 @@ func _build_login(col: VBoxContainer) -> void:
 	_login = VBoxContainer.new()
 	_login.add_theme_constant_override("separation", 10)
 	_login.visible = false
+	# Keep the form at its 380 px minimum instead of stretching across the screen.
+	_login.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	col.add_child(_login)
 	var head := Label.new()
 	head.text = "Sign in to keep your progress"
@@ -335,7 +337,7 @@ func _rebuild_main_menu() -> void:
 func _rebuild_days_menu() -> void:
 	for c in _days_menu.get_children():
 		c.queue_free()
-	var titles := ["Last Light", "The Stranger", "The Diner", "Boarded Up", "Hush"]
+	var titles := ["Last Light", "The Stranger", "The Diner", "Boarded Up", "Hush", "Cold", "Dead Air", "Bitten", "Bait", "Pharmacy"]
 	for i in GameState.LAST_DAY:
 		var n := i + 1
 		var b := _button("Day %d  -  %s" % [n, titles[i]] if n <= GameState.unlocked else "Day %d  -  locked" % n, func(): GameState.start_fresh(n))
