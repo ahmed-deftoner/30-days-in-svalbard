@@ -248,6 +248,12 @@ void fragment() {
 	fs.add_theme_font_size_override("font_size", 20)
 	fs.toggled.connect(func(on): GameState.settings["fullscreen"] = on; GameState.apply_settings(); GameState.save_settings())
 	_settings_menu.add_child(fs)
+	var ua := CheckButton.new()
+	ua.text = "Unlock all days (testing)"
+	ua.button_pressed = bool(GameState.settings.get("unlock_all", false))
+	ua.add_theme_font_size_override("font_size", 20)
+	ua.toggled.connect(func(on): GameState.settings["unlock_all"] = on; GameState.save_settings(); _rebuild_days_menu())
+	_settings_menu.add_child(ua)
 	_settings_menu.add_child(_button("Back", func(): _show(_main_menu)))
 
 	var foot := Label.new()
@@ -340,8 +346,9 @@ func _rebuild_days_menu() -> void:
 	var titles := ["Last Light", "The Stranger", "The Diner", "Boarded Up", "Hush", "Cold", "Dead Air", "Bitten", "Bait", "Pharmacy"]
 	for i in GameState.LAST_DAY:
 		var n := i + 1
-		var b := _button("Day %d  -  %s" % [n, titles[i]] if n <= GameState.unlocked else "Day %d  -  locked" % n, func(): GameState.start_fresh(n))
-		b.disabled = n > GameState.unlocked and not OS.is_debug_build()
+		var open := GameState.is_day_unlocked(n)
+		var b := _button("Day %d  -  %s" % [n, titles[i]] if open else "Day %d  -  locked" % n, func(): GameState.start_fresh(n))
+		b.disabled = not open and not OS.is_debug_build()
 		_days_menu.add_child(b)
 	_days_menu.add_child(_button("Back", func(): _show(_main_menu)))
 

@@ -346,6 +346,19 @@ func _die() -> void:
 	dead = true
 	remove_from_group("prey")
 	GameState.survivors.erase(survivor_name)
+	# Blood, a pool spreading under them, and a scream that stops short.
+	var at := global_position
+	var host := get_parent()
+	Gore.burst(host, at + Vector3(0, 1.1, 0), Vector3.ZERO, 1.5)
+	Gore.pool(host, at, randf_range(2.2, 3.0), 10.0)
+	var cry := AudioStreamPlayer3D.new()
+	cry.stream = Sfx.get_stream("day09_scream_%d" % (randi() % 3 + 1))
+	cry.unit_size = 10.0
+	add_child(cry)
+	cry.play()
+	get_tree().create_timer(randf_range(0.6, 1.0), false).timeout.connect(func():
+		if is_instance_valid(cry):
+			cry.stop())
 	var t := create_tween()
 	t.tween_property(_body, "rotation:x", deg_to_rad(-85.0), 0.5)
 	t.parallel().tween_property(_body, "position:y", 0.2, 0.5)

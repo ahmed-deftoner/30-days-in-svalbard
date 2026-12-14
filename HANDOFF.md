@@ -457,3 +457,14 @@ Built in parallel by four agents, then integrated. All ten days load headless wi
 - Vampires can't climb porch steps, so interiors made with `make_enterable` (radio shop, pharmacy) are safe once inside: the Day 7 broadcast and the Day 10 trail end at the door. Consider letting some in.
 - Day 8 uses fade-and-teleport between the attic, back yard and front door instead of walking survivors down through the house. The pharmacy cure window (~80 m each way) needs tuning.
 - Headless runs write the local save (`begin_day` saves); they also refresh the Supabase session if `session.json` exists. Back up `user://` before automated testing.
+
+---
+
+## 14. Grim pass (effects shared by every day)
+
+- `scripts/gore.gd` (`Gore`, static): procedural blood textures and decals. `splat`, `pool` (spreads over time), `spray` (droplet arc along a direction), `wall` (hand / smear / claw on a vertical wall), `burst` (flying droplets, then splats on the first floor below). `scatter_grim(town, parent, seed, n, avoid)` adds handprints and claw marks on doors, smears down walls, drag trails into crawlspaces, dropped torches still flickering, lost boots, hats and sleds, and spray-and-pool "feeding sites".
+- `DayBase.dressing_grim`: (-1, -1) by default, which scales with the day number (Day 1 ≈ 9–14 pieces, Day 10 ≈ 18–32), so the town gets worse as the month goes on. (0, 0) turns it off.
+- `scripts/dread.gd` (`Dread`): every 40–95 s, a distant scream cut short, a shriek answered from elsewhere, a scrape or a snarl, 35–60 m away in 3D. Atmosphere only; vampires don't hear it. `DayBase.use_dread = false` turns it off; `dread.interval` tunes it.
+- When the player is hit: blood bursts away from the attacker, and blood splatters across the screen, drips, then fades. On death: a big burst, a spreading pool and a full-screen splatter.
+- When a survivor dies: a burst, a pool spreading under them, and a scream that stops short.
+- `GameHud.POST_SHADER`: always-on film grain. Below 60 health, the screen desaturates, colours split, and the edges pulse darker with the heartbeat. `hud.blood_splatter(count, amount)` can be called from any day.

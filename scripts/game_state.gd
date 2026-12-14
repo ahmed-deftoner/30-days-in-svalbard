@@ -20,9 +20,12 @@ var _snapshot := {}
 
 ## Highest day the player has reached (for the home screen's day select).
 var unlocked := 1
-var settings := {"mouse_sensitivity": 1.0, "volume": 0.8, "fullscreen": true}
+## unlock_all: testing switch (Settings menu). Every day can be picked in
+## Select day and F1-F10 jump days in game, even in exported builds. It is
+## stored in settings.json on this PC only; the save and `unlocked` stay as is.
+var settings := {"mouse_sensitivity": 1.0, "volume": 0.8, "fullscreen": true, "unlock_all": false}
 
-const VERSION := "0.2.0"
+const VERSION := "0.3.0"
 const SAVE_PATH := "user://save.json"           # offline / guest save
 const SETTINGS_PATH := "user://settings.json"
 const TITLE_SCENE := "res://scenes/title.tscn"
@@ -34,6 +37,10 @@ func _ready() -> void:
 	load_settings()
 	apply_settings()
 	refresh_unlocked()
+
+
+func is_day_unlocked(n: int) -> bool:
+	return n <= unlocked or bool(settings.get("unlock_all", false))
 
 
 func refresh_unlocked() -> void:

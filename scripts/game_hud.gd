@@ -20,6 +20,72 @@ void fragment() {
 }
 """
 
+## Full-screen grade under the HUD text: film grain always; colour split and
+## desaturation as health drops or danger rises; blood splattered across the
+## lens when hit, which drips and fades.
+const POST_SHADER := """
+shader_type canvas_item;
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
+uniform float hurt = 0.0;
+uniform float danger = 0.0;
+uniform float blood = 0.0;
+uniform float age = 0.0;
+uniform vec4 splats[6];
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void fragment() {
+	vec2 uv = SCREEN_UV;
+	vec2 c = uv - 0.5;
+	float split = 0.0015 + 0.006 * hurt + 0.003 * danger;
+	vec3 col;
+	col.r = texture(screen_tex, uv + c * split).r;
+	col.g = texture(screen_tex, uv).g;
+	col.b = texture(screen_tex, uv - c * split).b;
+	float lum = dot(col, vec3(0.299, 0.587, 0.114));
+	col = mix(col, vec3(lum) * vec3(1.08, 0.94, 0.92), clamp(0.12 + hurt * 0.75, 0.0, 0.95));
+	// Low health: the world pulses darker at the edges with the heartbeat.
+	float pulse = hurt * (0.5 + 0.5 * sin(TIME * (5.0 + 4.0 * hurt)));
+	col *= 1.0 - pulse * 0.35 * smoothstep(0.2, 0.75, length(c));
+	float g = hash(uv * vec2(1931.0, 1087.0) + fract(TIME * 7.13) * vec2(97.0, 41.0)) - 0.5;
+	col += g * (0.04 + 0.05 * hurt);
+	// Blood on the lens.
+	float aspect = SCREEN_PIXEL_SIZE.y / SCREEN_PIXEL_SIZE.x;
+	float b = 0.0;
+	for (int i = 0; i < 6; i++) {
+		vec4 s = splats[i];
+		if (s.z <= 0.0) { continue; }
+		vec2 d = uv - s.xy;
+		d.x *= aspect;
+		float ang = atan(d.y, d.x);
+		float rad = s.z * (0.7 + 0.45 * vnoise(vec2(ang * 2.5 + s.w * 17.0, s.w * 3.0)));
+		float blob = smoothstep(rad, rad * 0.8, length(d));
+		// Drips run down (screen y grows downward) as the splat ages.
+		float lane = d.x / s.z * 5.0 + s.w * 31.0;
+		float lane_id = floor(lane);
+		float in_lane = step(abs(fract(lane) - 0.5), 0.16 + 0.08 * hash(vec2(lane_id, s.w)));
+		float len = hash(vec2(lane_id, s.w + 1.0)) * s.z * 3.0 * clamp(age * 0.6, 0.0, 1.0);
+		float drip = (d.y > 0.0 && d.y < len && abs(d.x) < s.z * 0.8) ? in_lane : 0.0;
+		vec2 cell = floor(d / (s.z * 0.22));
+		float h = hash(cell + s.w);
+		vec2 jit = vec2(hash(cell + s.w + 3.1), hash(cell + s.w + 7.7)) - 0.5;
+		vec2 cc = (cell + 0.5 + jit * 0.7) * (s.z * 0.22);
+		float drop = (h > 0.82 && length(d) < s.z * 2.4) ? smoothstep(s.z * 0.07, s.z * 0.035, length(d - cc)) : 0.0;
+		b = max(b, max(blob, max(drip, drop)));
+	}
+	b *= blood;
+	vec3 blood_col = vec3(0.3, 0.0, 0.015) * (0.55 + 0.45 * vnoise(uv * 60.0));
+	col = mix(col, blood_col, b * 0.88);
+	COLOR = vec4(col, 1.0);
+}
+"""
+
+var _post_mat: ShaderMaterial
+var _blood := 0.0
+var _blood_age := 0.0
+var _health := 100.0
 var _vignette_mat: ShaderMaterial
 var _title: Label
 var _objective: Label
@@ -43,6 +109,16 @@ func _ready() -> void:
 	add_to_group("hud")
 	layer = 10
 	process_mode = Node.PROCESS_MODE_ALWAYS
+
+	var post := ColorRect.new()
+	post.set_anchors_preset(Control.PRESET_FULL_RECT)
+	post.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var psh := Shader.new()
+	psh.code = POST_SHADER
+	_post_mat = ShaderMaterial.new()
+	_post_mat.shader = psh
+	post.material = _post_mat
+	add_child(post)
 
 	var vignette := ColorRect.new()
 	vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -247,6 +323,28 @@ func close_briefing() -> void:
 
 func damage_flash() -> void:
 	_damage = 1.0
+	blood_splatter(randi_range(2, 4), 1.0)
+
+
+## Blood across the lens: `count` splats near the screen edges (up to 6).
+func blood_splatter(count := 3, amount := 1.0) -> void:
+	var splats := PackedVector4Array()
+	for i in 6:
+		if i >= count:
+			splats.append(Vector4(0, 0, 0, 0))
+			continue
+		# Mostly around the edges, where it doesn't hide everything.
+		var edge := randi() % 4
+		var p := Vector2(randf(), randf())
+		match edge:
+			0: p.x = randf_range(0.0, 0.2)
+			1: p.x = randf_range(0.8, 1.0)
+			2: p.y = randf_range(0.0, 0.25)
+			_: p.y = randf_range(0.7, 0.95)
+		splats.append(Vector4(p.x, p.y, randf_range(0.04, 0.1), randf() * 10.0))
+	_post_mat.set_shader_parameter("splats", splats)
+	_blood = clampf(amount, 0.0, 1.0)
+	_blood_age = 0.0
 
 
 func on_spotted() -> void:
@@ -254,6 +352,7 @@ func on_spotted() -> void:
 
 
 func update_status(health: float, stamina: float, battery: float, torch_on: bool, awareness: float, hidden: bool) -> void:
+	_health = health
 	var torch := "ON" if torch_on else "OFF"
 	_status.text = "HEALTH   %s\nSTAMINA  %s\nTORCH    %d%%  %s" % [_bar(health), _bar(stamina), int(battery), torch]
 	if GameState.spray > 0 or GameState.flags.has("spray_found"):
@@ -295,5 +394,12 @@ func _process(delta: float) -> void:
 		if _hint_time < 1.0:
 			_hint.modulate.a = maxf(0.0, _hint_time)
 	_damage = maxf(0.0, _damage - delta * 1.5)
+	_blood_age += delta
+	if _blood_age > 2.5:
+		_blood = maxf(0.0, _blood - delta * 0.3)
+	_post_mat.set_shader_parameter("blood", _blood)
+	_post_mat.set_shader_parameter("age", _blood_age)
+	_post_mat.set_shader_parameter("hurt", clampf((60.0 - _health) / 60.0, 0.0, 1.0))
+	_post_mat.set_shader_parameter("danger", _danger)
 	_vignette_mat.set_shader_parameter("damage", _damage)
 	_vignette_mat.set_shader_parameter("danger", _danger)

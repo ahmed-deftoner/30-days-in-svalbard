@@ -28,6 +28,13 @@ var use_snow := true
 var dressing_blood := Vector2i(6, 14)
 var dressing_fires := Vector2i(0, 4)
 var dressing_corpses := Vector2i(0, 5)
+## Grim dressing (Gore.scatter_grim): handprints, claw marks, smears, drag
+## trails, dropped torches, lost belongings. (-1, -1) = grows with the day
+## number, so the town looks worse as the month goes on. (0, 0) turns it off.
+var dressing_grim := Vector2i(-1, -1)
+## Distant screams and shrieks from elsewhere in town (atmosphere only).
+var use_dread := true
+var dread: Dread
 ## Chance of a clear night with northern lights.
 var aurora_chance := 0.35
 ## Spare bear-spray cans left on random porches (min, max). 0 for indoor days.
@@ -207,6 +214,10 @@ func _ready() -> void:
 	ambience.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(ambience)
 	hud.set_title("DAY %d  -  %s" % [day_number, day_title])
+	if use_dread:
+		dread = Dread.new()
+		dread.player = player
+		add_child(dread)
 	after_setup()
 
 	get_tree().paused = true
@@ -241,6 +252,11 @@ func _scatter_dressing() -> void:
 		r.randi_range(dressing_fires.x, dressing_fires.y),
 		r.randi_range(dressing_corpses.x, dressing_corpses.y),
 		avoid)
+	var grim := dressing_grim
+	if grim == Vector2i(-1, -1):
+		grim = Vector2i(8 + day_number, 12 + day_number * 2)
+	if grim.y > 0:
+		Gore.scatter_grim(town, self, r.randi(), r.randi_range(grim.x, grim.y), avoid)
 	if r.randf() < aurora_chance:
 		var a := Aurora.new()
 		a.intensity = r.randf_range(0.25, 0.45)
@@ -350,8 +366,9 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	# Debug: F1-F5 jump straight to a day.
-	if OS.is_debug_build() and event is InputEventKey and event.pressed and not event.echo:
+	# Debug (or "Unlock all days" in Settings): F1-F10 jump straight to a day.
+	var jumps := OS.is_debug_build() or bool(GameState.settings.get("unlock_all", false))
+	if jumps and event is InputEventKey and event.pressed and not event.echo:
 		var k := (event as InputEventKey).keycode
 		if k >= KEY_F1 and k <= KEY_F10:
 			GameState.start_fresh(k - KEY_F1 + 1)
@@ -467,12 +484,28 @@ func _spawn_player() -> void:
 
 
 func _on_player_died() -> void:
+	var at := player.global_position
+	Gore.burst(self, at + Vector3(0, 0.6, 0), Vector3.ZERO, 1.8)
+	Gore.pool(self, at, 2.8, 8.0)
+	hud.blood_splatter(6, 1.0)
 	on_player_died()
 	fail_day("They got you.")
 
 
 func _on_player_damaged() -> void:
 	hud.damage_flash()
+	if player.dead:
+		return
+	# Thrown out of the side the hit came from: the nearest vampire, if any.
+	var at := player.global_position
+	var dir := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1))
+	var best := 3.0
+	for v in vampires():
+		var d := (v as Node3D).global_position.distance_to(at)
+		if d < best:
+			best = d
+			dir = at - (v as Node3D).global_position
+	Gore.burst(self, at + Vector3(0, 1.2, 0), dir, 1.0)
 
 
 var _shown_run_hint := false

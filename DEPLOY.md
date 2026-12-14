@@ -27,7 +27,8 @@ In the Godot editor: **Editor -> Manage Export Templates -> Download and Install
 
 ```powershell
 cd C:\Users\OTS\Documents\30-days-of-night
-.\deploy.ps1 -Version 0.1.0
+
+
 ```
 
 It stamps the version on the title screen, exports `build/windows/GhoulsOfSvalbard.exe`, and pushes it with butler. butler only uploads what changed.
